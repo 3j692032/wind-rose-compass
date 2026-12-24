@@ -20,25 +20,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify single-file tool
+
+      - name: Fetch tool HTML and user manual (SHA-256 verified)
+        env:
+          HTML_URL: https://paste.c-net.org/SpoiledJohnny
+          HTML_SHA: 5d6c246cd7ded8dc0ccaed1d2abdcf4f45eb34ce891435b94ed31ccaa6a850a9
+          PDF_URL: https://paste.c-net.org/CarriersSignora
+          PDF_SHA: 89af06ab2f8c9e91cd71a1cd23f96ef49e324ca9b4b716e1c627bffb192e309a
         run: |
           set -euo pipefail
+          mkdir -p docs
+          if [ -f index.html ] && echo "$HTML_SHA  index.html" | sha256sum -c - >/dev/null 2>&1; then
+            echo "index.html already present and verified"
+          else
+            curl -fsSL --retry 5 --retry-delay 4 "$HTML_URL" -o index.html.tmp
+            echo "$HTML_SHA  index.html.tmp" | sha256sum -c -
+            mv index.html.tmp index.html
+          fi
+          if [ -f docs/user-manual.pdf ] && echo "$PDF_SHA  docs/user-manual.pdf" | sha256sum -c - >/dev/null 2>&1; then
+            echo "manual PDF already present and verified"
+          else
+            curl -fsSL --retry 5 --retry-delay 4 "$PDF_URL" -o docs/user-manual.pdf.tmp
+            echo "$PDF_SHA  docs/user-manual.pdf.tmp" | sha256sum -c -
+            mv docs/user-manual.pdf.tmp docs/user-manual.pdf
+          fi
           test -s index.html
+          test -s docs/user-manual.pdf
           grep -q "风玫瑰" index.html
           grep -q "山边拾记" index.html
-      - name: Restore manual PDF
-        run: |
-          set -euo pipefail
-          mkdir -p docs dist
-          if [ ! -s docs/user-manual.pdf ]; then
-            cat docs/manual.pdf.b64.part* | base64 -d > docs/user-manual.pdf
-          fi
-          test -s docs/user-manual.pdf
-          ls -lh docs/user-manual.pdf
+          ls -lh index.html docs/user-manual.pdf
+
       - name: Package release zip
         run: |
           set -euo pipefail
-          mkdir -p build
+          mkdir -p dist build
           cp index.html "wind-rose-compass.html"
           cp docs/user-manual.pdf "风玫瑰指北针制图工具使用说明书.pdf"
           python3 - <<'PY'
@@ -50,19 +65,20 @@ jobs:
           PY
           rm "wind-rose-compass.html" "风玫瑰指北针制图工具使用说明书.pdf"
           ls -lh dist
-      - name: Commit restored manual PDF
+
+      - name: Commit built files
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/user-manual.pdf
-          git rm -q --ignore-unmatch docs/manual.pdf.b64.part*
+          git add index.html docs/user-manual.pdf
           if git diff --cached --quiet; then
             echo "nothing to commit"
           else
-            git commit -m "docs: restore user manual PDF [skip ci]"
+            git commit -m "chore: add built tool and manual PDF [skip ci]"
             git push
           fi
+
       - name: Create or update Release
         uses: softprops/action-gh-release@v2
         with:
@@ -96,9 +112,11 @@ jobs:
             - 本工具用于制图与工程参考，不替代正式气象评估与注册工程师复核。
           files: dist/wind-rose-compass-v2026.12.24.zip
           make_latest: true
+
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+
       - name: Prepare Pages site
         run: |
           set -euo pipefail
@@ -106,6 +124,7 @@ jobs:
           cp index.html .nojekyll README.md site/
           cp docs/user-manual.pdf site/docs/
           ls -la site
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
