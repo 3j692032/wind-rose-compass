@@ -1,0 +1,121 @@
+name: Publish Pages & Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify single-file tool
+        run: |
+          set -euo pipefail
+          test -s index.html
+          grep -q "风玫瑰" index.html
+          grep -q "山边拾记" index.html
+      - name: Restore manual PDF
+        run: |
+          set -euo pipefail
+          mkdir -p docs dist
+          if [ ! -s docs/user-manual.pdf ]; then
+            cat docs/manual.pdf.b64.part* | base64 -d > docs/user-manual.pdf
+          fi
+          test -s docs/user-manual.pdf
+          ls -lh docs/user-manual.pdf
+      - name: Package release zip
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cp index.html "wind-rose-compass.html"
+          cp docs/user-manual.pdf "风玫瑰指北针制图工具使用说明书.pdf"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('dist/wind-rose-compass-v2026.12.24.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              z.write('wind-rose-compass.html', '风玫瑰指北针制图工具.html')
+              z.write('README.md', 'README.md')
+              z.write('风玫瑰指北针制图工具使用说明书.pdf', '风玫瑰指北针制图工具使用说明书.pdf')
+          PY
+          rm "wind-rose-compass.html" "风玫瑰指北针制图工具使用说明书.pdf"
+          ls -lh dist
+      - name: Commit restored manual PDF
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/user-manual.pdf
+          git rm -q --ignore-unmatch docs/manual.pdf.b64.part*
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "docs: restore user manual PDF [skip ci]"
+            git push
+          fi
+      - name: Create or update Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2026.12.24
+          target_commitish: main
+          name: 风玫瑰 · 指北针制图工具 v2026.12.24
+          body: |
+            ## 风玫瑰 · 指北针制图工具 v2026.12.24
+
+            单文件离线 HTML 工具：按地点获取 ECMWF ERA5 逐小时 10 m 风场（或导入 CSV / JSON 观测），统计并绘制交互式风玫瑰图；另附独立的图面风玫瑰指北针，可加入 ArcMap 指北针库或在 AutoCAD 中出图。
+
+            - 在线使用：https://3j692032.github.io/wind-rose-compass/
+            - 下载 `wind-rose-compass-v2026.12.24.zip`，解压后双击 HTML 即可离线使用（内含使用说明书 PDF）
+            - 使用说明书：仓库 `docs/user-manual.pdf`
+
+            ### 主要功能
+
+            - **数据获取**：地名定位 / 内置城市标签 / 经纬度输入，ERA5 逐小时风场，时段预设与自定义；默认定位珠海市。
+            - **自定义导入**：CSV / JSON，记录型与频率汇总型，中英文表头自动识别并可手动映射，风速单位换算，逐行校验定位到字段与取值。
+            - **图形参数**：4–32 方位、风速分级、静风阈值、最大频率环步长、6 套颜色主题、图表标题均可调，图 / 表 / 统计实时联动。
+            - **统一几何，方位一致**：主图、图面与全部导出共用 +X 正东、+Y 正北模型，支持 PNG / SVG / DXF / GeoJSON / Shapefile。
+            - **固定 300 ppi**：主图 PNG 2362×1832 px；图面透明 PNG 1181×1772 px，8 位索引色 + `tRNS`（透明索引纯白、花瓣白色 `#FEFEFE`），ArcMap / ArcGIS Pro 不黑底；指北针库 PNG 600×600 px 方形居中。
+            - **DXF**：AutoCAD 2007（AC1021）完整结构，补齐 LAYER 打印样式句柄（390）、0 层仅定义一次与 DIMSTYLE 符号表（Standard）；中文仿宋字体，已实测真实 AutoCAD 直接打开无警告。
+            - **图面风玫瑰指北针**：黑白经典 / 单色描线 / 主图主题配色；透明 PNG、指北针库 PNG、SVG、DXF（按出图高度 40 / 60 / 80 / 100 mm）。
+
+            ### 使用说明
+
+            - 内置示例数据为 8760 条逐小时合成气象观测样本，仅用于功能演示；正式成果请替换为 ERA5 或自有观测数据。
+            - ERA5 为再分析格点资料（原生约 0.25°），风向为来向（0°=北，顺时针），时间按 UTC；不等同于测风塔或自动站实测。
+            - GeoJSON / Shapefile 为 WGS84 制图符号，按「GIS 符号半径」缩放，叠加 GCJ-02 底图前需坐标转换。
+            - 本工具用于制图与工程参考，不替代正式气象评估与注册工程师复核。
+          files: dist/wind-rose-compass-v2026.12.24.zip
+          make_latest: true
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Prepare Pages site
+        run: |
+          set -euo pipefail
+          mkdir -p site/docs
+          cp index.html .nojekyll README.md site/
+          cp docs/user-manual.pdf site/docs/
+          ls -la site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
