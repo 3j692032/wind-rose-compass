@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风玫瑰 · 指北针交互制图工具</title>
+<!-- 腾讯地图 GL JS 代理模式：由 WorkBuddy 运行时注入密钥代理，前端零密钥 -->
+<script>
+window._TMapSecurityConfig = {
+  serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__',
+};
+window.__tmapFailed = false;
+</script>
+<script src="https://map.qq.com/api/gljs?v=1.exp&libraries=service" onerror="window.__tmapFailed=true"></script>
+<style>
+:root{
+  --bg:#f4f7fb; --panel:#ffffff; --ink:#13253b; --ink2:#4a6078; --muted:#7c8ea3;
+  --line:#dde5ef; --line2:#eaf0f7; --accent:#1f6fb2; --accent2:#0e4f86;
+  --ok:#1c8a5a; --warn:#c2791a; --err:#c93b3b; --shadow:0 2px 12px rgba(19,37,59,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;font-size:13px}
+button,input,select,textarea{font-family:inherit;font-size:13px;color:var(--ink)}
+button{cursor:pointer}
+a{color:var(--accent);text-decoration:none}
+.app{display:grid;grid-template-columns:356px minmax(0,1fr);min-height:100vh}
+.side{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;max-height:100vh;
+  scrollbar-width:thin;scrollbar-color:#c8d5e3 transparent}
+.side-head{padding:16px 18px 14px;border-bottom:1px solid var(--line);background:linear-gradient(135deg,#123a63,#1f6fb2);color:#fff}
+.side-head h1{margin:0;font-size:17px;letter-spacing:.4px;font-weight:650}
+.side-head p{margin:5px 0 0;font-size:11px;opacity:.85;line-height:1.5}
+.badges{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.badge{font-size:10px;padding:2px 7px;border-radius:10px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.25)}
+.sec{border-bottom:1px solid var(--line2);padding:14px 16px}
+.sec h2{margin:0 0 11px;font-size:12.5px;font-weight:700;color:var(--accent2);display:flex;align-items:center;gap:7px}
+.sec h2 .no{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;
+  background:#e8f2fc;color:var(--accent);font-size:10px;font-weight:700}
+.row{display:flex;gap:7px;align-items:center;margin-bottom:8px}
+.row:last-child{margin-bottom:0}
+label{font-size:11.5px;color:var(--ink2);display:block;margin-bottom:4px}
+input[type=text],input[type=number],input[type=date],select,textarea{
+  width:100%;padding:7px 9px;border:1px solid #cbd7e4;border-radius:6px;background:#fff;outline:none;transition:border .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,111,178,.12)}
+textarea{resize:vertical;min-height:74px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.btn{padding:7px 11px;border:1px solid #c5d3e2;border-radius:6px;background:#fff;color:var(--ink);font-weight:600;white-space:nowrap}
+.btn:hover{background:#f0f6fc;border-color:#9ab9d6}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent2)}
+.btn.sm{padding:5px 8px;font-size:11.5px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--accent);padding:4px 6px}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip{font-size:11px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;background:#f7fafd;color:var(--ink2)}
+.chip:hover{background:#e8f2fc;color:var(--accent);border-color:#b7d2ec}
+.sugg{border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:4px;max-height:186px;overflow:auto;display:none;z-index:30;position:relative;box-shadow:var(--shadow)}
+.sugg div{padding:7px 9px;cursor:pointer;border-bottom:1px solid var(--line2)}
+.sugg div:last-child{border-bottom:0}
+.sugg div:hover{background:#eef6fd}
+.sugg small{display:block;color:var(--muted);font-size:10.5px}
+#mapBox{height:190px;border:1px solid var(--line);border-radius:7px;margin-top:8px;overflow:hidden;position:relative;background:#eef3f8}
+#map{width:100%;height:190px}
+.map-fallback{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
+  padding:14px;background:linear-gradient(135deg,#eef4fa,#e4eef8);color:var(--ink2);font-size:11.5px;line-height:1.7}
+.info{background:#f4f8fc;border:1px solid #dce8f4;border-radius:6px;padding:8px 10px;font-size:11px;color:var(--ink2);line-height:1.65;margin-top:8px}
+.info b{color:var(--ink)}
+.msg{padding:7px 9px;border-radius:6px;font-size:11px;line-height:1.55;margin-top:8px;display:none}
+.msg.ok{display:block;background:#eaf7f0;border:1px solid #bfe5d0;color:#186b46}
+.msg.err{display:block;background:#fdf0f0;border:1px solid #f0c6c6;color:#a62d2d}
+.msg.warn{display:block;background:#fdf7e9;border:1px solid #eeddb3;color:#966015}
+.msg.busy{display:block;background:#eef5fc;border:1px solid #c9ddf2;color:#1b5b94}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.hint{font-size:10.5px;color:var(--muted);line-height:1.55;margin-top:5px}
+.drop{border:1.5px dashed #b9cde1;border-radius:7px;padding:12px 10px;text-align:center;background:#fafcff;transition:.15s}
+.drop.over{border-color:var(--accent);background:#e8f2fc}
+.drop p{margin:4px 0 7px;font-size:11.5px;color:var(--ink2)}
+.tpl{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.tpl a,.tpl button{font-size:10.5px;padding:3px 7px;border:1px solid var(--line);border-radius:5px;background:#f7fafd;color:var(--accent)}
+.errlist{max-height:150px;overflow:auto;margin-top:7px;font-size:10.5px;line-height:1.6;color:#a62d2d;background:#fdf4f4;
+  border:1px solid #f2d5d5;border-radius:6px;padding:6px 8px;display:none}
+.errlist.show{display:block}
+.main{padding:16px 20px 30px;min-width:0;overflow-y:auto;max-height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.topbar h2{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:9px}
+.pill{display:inline-block;font-size:11px;padding:3px 9px;border-radius:12px;background:#e8f2fc;color:#1b5b94;font-weight:600}
+.pill.custom{background:#eaf7f0;color:#186b46}
+.exportbar{display:flex;gap:6px;flex-wrap:wrap}
+.exportbar .btn{font-size:11.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:14px 16px;margin-bottom:14px}
+.chartwrap{position:relative;display:flex;justify-content:center;align-items:center;background:#fff;border-radius:8px;overflow:hidden}
+#chartSvg{width:100%;max-width:1040px;height:auto;display:block}
+#tooltip{position:absolute;pointer-events:none;display:none;background:rgba(16,35,56,.95);color:#fff;border-radius:7px;
+  padding:8px 10px;font-size:11.5px;line-height:1.65;box-shadow:0 6px 20px rgba(0,0,0,.22);z-index:20;min-width:170px;max-width:250px}
+#tooltip b{color:#ffd98a}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:9px;padding:11px 12px;box-shadow:var(--shadow)}
+.stat .k{font-size:11px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:700;color:var(--accent2);margin-top:3px;letter-spacing:-.3px}
+.stat .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+.two{display:grid;grid-template-columns:1.05fr .95fr;gap:14px}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:700;color:var(--accent2);display:flex;justify-content:space-between;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th,td{padding:5px 7px;border-bottom:1px solid var(--line2);text-align:left}
+th{color:var(--muted);font-weight:600;background:#f8fbfe}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:#e9f0f7;border-radius:3px;overflow:hidden;min-width:44px}
+.bar i{display:block;height:100%;border-radius:3px}
+.meta{font-size:11.5px;line-height:1.85;color:var(--ink2)}
+.meta dt{float:left;clear:left;width:92px;color:var(--muted);font-weight:600}
+.meta dd{margin-left:92px;margin-bottom:2px}
+.meta .sep{border-top:1px dashed var(--line2);margin:7px 0;clear:both}
+details.summary{border:1px solid var(--line);border-radius:8px;background:#fbfdff;padding:8px 11px;margin-top:10px}
+details.summary summary{cursor:pointer;font-size:11.5px;font-weight:600;color:var(--accent2)}
+details.summary .inner{padding-top:8px;font-size:11px;color:var(--ink2);line-height:1.7}
+code{background:#eef4fa;padding:1px 4px;border-radius:3px;font-size:10.5px;word-break:break-all}
+.theme-pick{display:flex;gap:5px;flex-wrap:wrap}
+.theme-btn{display:flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:10.5px}
+.theme-btn.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(31,111,178,.15)}
+.theme-btn i{width:9px;height:14px;border-radius:2px;display:inline-block}
+.toast{position:fixed;right:20px;bottom:22px;background:#13253b;color:#fff;padding:9px 14px;border-radius:8px;
+  font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:100;display:none;max-width:380px}
+/* ---------- 公众号名片：山边拾记（占位待替换，不遮挡工具操作） ---------- */
+.wx-card{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 18px;margin-top:16px;
+  border:1px solid #d5e2ee;border-radius:10px;background:linear-gradient(120deg,#eef5fb,#f3faf8);box-shadow:var(--shadow)}
+.wx-card-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  text-align:center;font-size:10px;line-height:1.4;color:#6e849c;border:1.5px dashed #9dbcd7;background:#fff}
+.wx-card-body{flex:1;min-width:220px}
+.wx-card-title{font-size:15px;font-weight:700;color:var(--accent2);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wx-card-tag{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:#e3f0fc;color:#1b5b94;border:1px solid #c3dcf3}
+.wx-card-bio{margin:6px 0 0;font-size:11.5px;color:#6e849c}
+.wx-card-follow{margin-top:5px;font-size:11.5px;color:var(--ink2);line-height:1.6}
+.wx-card-qr{width:84px;height:84px;flex:0 0 84px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  text-align:center;font-size:10px;line-height:1.5;color:#6e849c;border:1.5px dashed #9dbcd7;background:#fff}
+.wx-card img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+/* ---------- 图面风玫瑰指北针（右上角图面元素，独立模块） ---------- */
+.corner-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.corner-stage{display:flex;justify-content:center;align-items:center;padding:14px;border-radius:8px;border:1px solid var(--line);
+  background-color:#f8fafc;background-image:linear-gradient(45deg,#eef2f6 25%,transparent 25%),linear-gradient(-45deg,#eef2f6 25%,transparent 25%),
+  linear-gradient(45deg,transparent 75%,#eef2f6 75%),linear-gradient(-45deg,transparent 75%,#eef2f6 75%);
+  background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+#cornerHost{width:100%;max-width:260px;line-height:0}
+#cornerWindRoseSvg{width:100%;height:auto;display:block}
+.corner-side{min-width:0}
+.corner-exports{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.corner-cap{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6}
+.corner-guide{font-size:11px;color:var(--ink2);line-height:1.75;margin-top:10px;padding:9px 11px;background:#f7fafd;border:1px solid var(--line2);border-radius:7px}
+@media(max-width:1100px){.corner-layout{grid-template-columns:1fr}#cornerHost{max-width:220px}}
+@media(max-width:1100px){.app{grid-template-columns:1fr}.side{max-height:none;border-right:0;border-bottom:1px solid var(--line)}
+  .main{max-height:none}.stats{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="side-head">
+    <h1>风玫瑰 · 指北针制图工具</h1>
+    <p>ERA5 再分析风场 + 自定义观测数据 · 多格式一致导出</p>
+    <div class="badges"><span class="badge">ECMWF ERA5</span><span class="badge">WGS84 / 方位一致</span><span class="badge">单文件离线可用</span></div>
+  </div>
+
+  <section class="sec">
+    <h2><span class="no">1</span>地点定位与气象数据</h2>
+    <div class="row"><input type="text" id="placeInput" value="珠海市" placeholder="输入地名，如 珠海市 / 北京市 / Shanghai" autocomplete="off"><button class="btn primary" id="btnSearch">定位</button></div>
+    <div class="sugg" id="suggBox"></div>
+    <div class="chips" id="cityChips"></div>
+    <div id="mapBox"><div id="map"></div><div class="map-fallback" id="mapFallback">地图代理服务未连接（本地直接打开时常见）<br>已切换为 <b>坐标查询模式</b>，仍可正常获取 ERA5 并制图。</div></div>
+    <div class="info" id="locInfo">尚未定位。<b>定位后</b>将自动拉取该点 ERA5 逐小时 10 m 风速与风向，也可直接输入经纬度。</div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>纬度 WGS84 (°N)</label><input type="number" id="latInput" step="0.0001" value="22.2769"></div>
+      <div><label>经度 WGS84 (°E)</label><input type="number" id="lonInput" step="0.0001" value="113.5678"></div>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="btnFetch" style="flex:1">获取 ERA5 风数据</button><button class="btn" id="btnSample" title="加载内置示例观测数据">示例数据</button></div>
+    <div class="msg" id="dataMsg"></div>
+  </section>
+
+  <section class="sec">
+    <h2><span class="no">2</span>时间范围与风速分级</h2>
+    <div class="row"><div style="flex:1"><label>ERA5 时段预设</label><select id="rangePreset">
+      <option value="12m">近 12 个月（ERA5 可用范围）</option>
+      <option value="2025">2025 完整年度</option>
+      <option value="2024">2024 完整年度</option>
+      <option value="5y">近 5 年</option>
+      <option value="custom">自定义</option>
+    </select></div></div>
+    <div class="grid2">
+      <div><label>起始日期</label><input type="date" id="startDate"></div>
+      <div><label>结束日期</label><input type="date" id="endDate"></div>
+    </div>
+    <div class="hint">导入数据时，若含时间字段，将按此区间过滤（清空日期则不过滤）。</div>
+    <div class="row" style="margin-top:10px"><div style="flex:1"><label>方位数量</label><select id="sectorCount">
+      <option value="4">4 方位（N/E/S/W）</option>
+      <option value="8">8 方位（默认）</option>
+      <option value="12">12 方位（30°）</option>
+      <option value="16" selected>16 方位（22.5°）</option>
+      <option value="32">32 方位（11.25°）</option>
+    </select></div><div style="flex:1"><label>颜色主题</label><select id="themeSel"></select></div></div>
+    <div class="row" style="margin-top:6px"><div style="flex:1"><label>风速分级预设</label><select id="binPreset">
+      <option value="3">3 级（0-3 / 3-6 / ≥6）</option>
+      <option value="5" selected>5 级（0-2 / 2-4 / 4-6 / 6-8 / ≥8）</option>
+      <option value="6">6 级（0-2 / 2-4 / 4-6 / 6-8 / 8-12 / ≥12）</option>
+      <option value="8">8 级（蒲福风级简化）</option>
+      <option value="custom">自定义阈值</option>
+    </select></div></div>
+    <div><label>分级下界（以逗号分隔，单位 m/s）</label><input type="text" id="breaksInput" value="0,2,4,6,8"></div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>静风阈值 (m/s)</label><input type="number" id="calmInput" min="0" max="5" step="0.1" value="0.5"></div>
+      <div><label>最大频率环自动取整步长 (%)</label><select id="ringStep"><option value="1">1%</option><option value="2">2%</option><option value="5" selected>5%</option><option value="10">10%</option></select></div>
+    </div>
+    <div style="margin-top:8px"><label>图表标题</label><input type="text" id="titleInput" placeholder="留空则按地点与时段自动生成"></div>
+  </section>
+
+  <section class="sec">
+    <h2><span class="no">3</span>导入自定义 CSV / JSON</h2>
+    <div class="drop" id="dropZone">
+      <p>拖入 CSV / JSON 文件，或点击选择<br><span style="color:var(--muted)">支持记录型（风向+风速+时间）与频率汇总型</span></p>
+      <input type="file" id="fileInput" accept=".csv,.txt,.json,text/csv,application/json" style="display:none">
+      <button class="btn sm" id="btnPick">选择文件</button>
+      <button class="btn sm" id="btnPasteToggle">粘贴文本</button>
+    </div>
+    <div id="pasteBox" style="display:none;margin-top:8px">
+      <textarea id="pasteText" placeholder="粘贴 CSV 或 JSON 内容…"></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn sm primary" id="btnParsePaste">解析文本</button><button class="btn sm" id="btnLoadTplData">填入示例文本</button></div>
+    </div>
+    <div class="tpl">
+      <button id="tplCsvRec">下载 CSV 记录模板</button>
+      <button id="tplCsvFreq">下载 CSV 频率模板</button>
+      <button id="tplJson">下载 JSON 模板</button>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label>数据模式</label><select id="dataMode"><option value="auto" selected>自动识别</option><option value="records">逐条观测记录</option><option value="frequency">频率/频次汇总</option></select></div>
+      <div><label>风速单位</label><select id="speedUnit"><option value="ms">m/s</option><option value="kmh">km/h</option><option value="kt">节 (kn)</option><option value="mph">mph</option></select></div>
+    </div>
+    <div id="mappingBox" style="display:none;margin-top:9px;border-top:1px dashed var(--line2);padding-top:9px">
+      <label style="font-weight:700;color:var(--accent2)">字段映射（自动识别，可手动修正）</label>
+      <div class="grid2" style="margin-top:6px">
+        <div><label>风向列 *</label><select id="mapDir"></select></div>
+        <div><label>风速列 *</label><select id="mapSpd"></select></div>
+        <div><label>时间列（可选）</label><select id="mapTime"></select></div>
+        <div><label>频率/频次列</label><select id="mapFreq"></select></div>
+      </div>
+      <button class="btn sm primary" id="btnApplyMap" style="margin-top:7px">按映射重新校验</button>
+    </div>
+    <div class="errlist" id="errList"></div>
+    <div class="hint">字段说明：风向为<b>风的来向</b>（0°=北，90°=东，顺时针），支持 0–360 数值或 N/NE/… 十六方位；风速支持数值或 <code>0-2</code>、<code>≥8</code> 等区间文本；频率列支持百分比或计数。</div>
+  </section>
+
+  <section class="sec">
+    <h2><span class="no">4</span>导出与制图锚点</h2>
+    <div class="info" style="margin-top:0">图形坐标以<b>+Y 为正北、+X 为正东</b>统一构建；PNG/SVG、DXF、GeoJSON、Shapefile 共用同一几何模型，方位与指北针完全一致。</div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>导出锚点纬度 (WGS84)</label><input type="number" id="anchorLat" step="0.0001" value="22.2769"></div>
+      <div><label>导出锚点经度 (WGS84)</label><input type="number" id="anchorLon" step="0.0001" value="113.5678"></div>
+    </div>
+    <div class="row" style="margin-top:8px"><div style="flex:1"><label>GIS 符号半径（米，制图比例）</label><input type="number" id="gisRadius" min="10" step="50" value="1000"></div>
+      <div style="flex:1"><label>DXF 单位</label><select id="dxfUnit"><option value="mm">毫米 (mm)</option><option value="m">米 (m)</option></select></div></div>
+    <div class="chips" style="margin-top:8px">
+      <label style="display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="expTitle" checked style="width:auto">含标题</label>
+      <label style="display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="expLegend" checked style="width:auto">含图例</label>
+      <label style="display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="expNorth" checked style="width:auto">含指北针</label>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2><span class="no">5</span>图面风玫瑰指北针（右上角元素）</h2>
+    <div class="info" style="margin-top:0">独立图面元素：用于 ArcGIS / CAD 出图时置于地图右上角，<b>替代传统指北针</b>。透明背景、+Y 正北，方位与主图完全一致，不影响上方主图与原有导出。</div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>图面样式</label><select id="cornerStyle">
+        <option value="bw" selected>黑白经典（玫瑰指北针）</option>
+        <option value="line">单色描线（彩色底图）</option>
+        <option value="theme">主图主题配色</option>
+      </select></div>
+      <div><label>方位标注</label><select id="cornerLabels">
+        <option value="N" selected>仅 N（制图惯例）</option>
+        <option value="NESW">N / E / S / W</option>
+      </select></div>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>花瓣长度基准</label><select id="cornerScale">
+        <option value="max" selected>按最长方位归一</option>
+        <option value="ring">按最大频率环归一</option>
+      </select></div>
+      <div><label>图片导出分辨率</label><div class="info" style="margin-top:0;padding:7px 9px"><b>300 ppi（固定）</b><br><span style="font-size:10px;color:var(--muted)">图面 PNG 100×150 mm · 1181×1772 px</span></div></div>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>CAD 出图高度 (mm)</label><select id="cornerMm">
+        <option value="40">40 mm</option>
+        <option value="60" selected>60 mm</option>
+        <option value="80">80 mm</option>
+        <option value="100">100 mm</option>
+      </select></div>
+      <div style="display:flex;flex-direction:column;justify-content:flex-end"><label>辅助图面元素</label>
+        <div class="chips" style="margin-top:0">
+          <label style="display:flex;gap:4px;align-items:center;font-size:11px"><input type="checkbox" id="cornerCross" checked style="width:auto">十字基准线</label>
+          <label style="display:flex;gap:4px;align-items:center;font-size:11px"><input type="checkbox" id="cornerRing" style="width:auto">参考圈</label>
+          <label style="display:flex;gap:4px;align-items:center;font-size:11px"><input type="checkbox" id="cornerPct" style="width:auto">频率刻度</label>
+        </div>
+      </div>
+    </div>
+    <div class="tpl" style="margin-top:10px">
+      <button class="btn sm primary" id="btnCornerPng">导出透明 PNG</button>
+      <button class="btn sm primary" id="btnNorthLibPng">指北针库 PNG</button>
+      <button class="btn sm" id="btnCornerSvg">导出 SVG</button>
+      <button class="btn sm" id="btnCornerDxf">导出 DXF</button>
+    </div>
+    <div class="hint">PNG 采用 8 位索引色 + tRNS 透明（透明索引为纯白 #FFFFFF、花瓣白色为 #FEFEFE）并写入 300 ppi，可直接用于 ArcMap 图片标记符号与指北针库，不会出现黑底；「指北针库 PNG」为 600×600 方形、玫瑰中心与图像中心重合，旋转正确。DXF 为符合 AutoCAD 2007 规范的完整文件，含正确视口范围（毫米，中心为原点，+Y 正北）。</div>
+  </section>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <h2>交互式风玫瑰图 <span class="pill" id="srcPill">等待数据</span></h2>
+    <div class="exportbar">
+      <button class="btn" id="btnExportPng">导出 PNG</button>
+      <button class="btn" id="btnExportSvg">导出 SVG</button>
+      <button class="btn" id="btnExportDxf">导出 DXF</button>
+      <button class="btn" id="btnExportGeo">导出 GeoJSON</button>
+      <button class="btn primary" id="btnExportShp">导出 Shapefile (ZIP)</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:8px">
+    <div class="chartwrap" id="chartWrap">
+      <div id="chartHost"></div>
+      <div id="tooltip"></div>
+    </div>
+  </div>
+
+  <div class="stats" id="statsRow"></div>
+
+  <div class="two">
+    <div class="card">
+      <h3>方位频率与平均风速 <span style="font-size:11px;color:var(--muted);font-weight:400">按总频率降序</span></h3>
+      <div style="overflow:auto;max-height:290px"><table id="dirTable"></table></div>
+    </div>
+    <div class="card">
+      <h3>数据来源、时间范围与字段说明</h3>
+      <dl class="meta" id="metaBox"></dl>
+      <details class="summary"><summary>制图与导出一致性说明 / 字段字典</summary><div class="inner" id="dictBox"></div></details>
+    </div>
+  </div>
+
+  <div class="card" id="cornerCard">
+    <h3>图面风玫瑰指北针 <span style="font-size:11px;color:var(--muted);font-weight:400">地图右上角图面元素 · 可替代传统指北针</span></h3>
+    <div class="corner-layout">
+      <div class="corner-stage" title="透明背景，棋盘格表示无底色">
+        <div id="cornerHost"></div>
+      </div>
+      <div class="corner-side">
+        <div class="info" style="margin-top:0">按经典玫瑰指北针形式绘制：16/8/… 方位花瓣按风向频率伸缩，黑白半瓣形成旋转玫瑰，配合十字基准线与顶部 <b>N</b> 直接指示正北；<b>无外框、无底色、无百分比与图例</b>，符合地图右上角指北针的制图习惯。</div>
+        <div class="corner-exports">
+          <button class="btn primary" id="btnCornerPng2">导出透明 PNG</button>
+          <button class="btn primary" id="btnNorthLibPng2">指北针库 PNG（方形）</button>
+          <button class="btn" id="btnCornerSvg2">导出 SVG</button>
+          <button class="btn" id="btnCornerDxf2">导出 DXF</button>
+        </div>
+        <div class="corner-cap" id="cornerCaption">等待数据…</div>
+        <div class="corner-guide"><b>出图放置与指北针库流程</b><br>① 图片导出固定 <b>300 ppi</b>；透明 PNG 为 <b>8 位索引色 + tRNS</b>（透明索引纯白 #FFFFFF，花瓣白色 #FEFEFE），在 ArcMap 布局图片元素与 ArcGIS Pro 中均不会显示黑底。若个别旧版 ArcMap 仍显示白块，可在图片标记符号属性中将「透明颜色」设为纯白 (255,255,255)，仅背景被抠除。<br>② <b>加入 ArcMap 指北针库</b>：布局视图 → 插入 → 指北针 → 属性 → 符号 → 编辑符号 → 类型选「图片标记符号」→ 选「指北针库 PNG（方形）」（600×600 px，玫瑰中心与图像中心重合，旋转不偏心）→ 确定 → 自定义 → 样式管理器 → 将符号保存到「North Arrows」；后续出图直接插入该指北针。<br>③ AutoCAD 布局中插入 DXF（AutoCAD 2007 / UTF-8，完整表段、视口与图层），按「CAD 出图高度」控制大小；以花瓣中心为原点、+Y 为正北，旋转角 0° 即与地图正北一致。<br>④ 黑白经典样式适合白底/浅色底图；影像或深色底图可选「单色描线」或「主图主题配色」。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 公众号名片：山边拾记 ============
+       替换说明：头像已统一使用「山边拾记」真实素材；
+       二维码已统一使用「山边拾记」真实素材；
+       将 .wx-card-bio 内的占位文字替换为真实简介。未提供前保留占位并明确标注，勿编造。 -->
+  <div class="wx-card" id="wxCard" aria-label="公众号名片：山边拾记">
+    <div class="wx-card-avatar" data-slot="avatar"><img alt="山边拾记头像" src="data:image/jpeg;base64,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"></div>
+    <div class="wx-card-body">
+      <div class="wx-card-title">山边拾记 <span class="wx-card-tag">公众号</span></div>
+      <p class="wx-card-bio">关注公众号，获取更多 GIS 实用工具、工程计算表、规范条文解读与避坑实录。</p>
+      <div class="wx-card-follow">欢迎关注公众号「山边拾记」：微信扫一扫右侧二维码，或在微信搜索「山边拾记」→ 打开主页点「关注」。</div>
+    </div>
+    <div class="wx-card-qr" data-slot="qr"><img alt="山边拾记公众号二维码" src="data:image/png;base64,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"></div>
+  </div>
+</main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+/* ============================================================
+   0. 常量、主题与工具
+   ============================================================ */
+const THEMES = {
+  meteo:  {name:'气象经典', colors:['#cfe8f3','#7ec4e8','#3f9bd4','#2b6cb0','#f6c85f','#e8873c','#c0392b']},
+  ocean:  {name:'深海渐变', colors:['#d8f3f0','#8fd9cf','#43b3a6','#1f8a8a','#1b5e7a','#163e66','#102a43']},
+  warm:   {name:'暖色梯队', colors:['#fde8c8','#f9c784','#f49d62','#e76f51','#d64545','#a4243b','#6d1b36']},
+  viridis:{name:'色盲友好', colors:['#fde725','#b5de2b','#35b779','#1f9e89','#31688e','#3b528b','#440154']},
+  ink:    {name:'单色灰阶', colors:['#e8edf2','#c7d2de','#9fb0c2','#7389a3','#4d6684','#2f4663','#182b44']},
+  terrain:{name:'学术地形', colors:['#d9ead3','#a4c99a','#6ba966','#3d8b5f','#2d6a6b','#355c7d','#2b3a67']}
+};
+const COMPASS16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const COMPASS8  = ['N','NE','E','SE','S','SW','W','NW'];
+const COMPASS4  = ['N','E','S','W'];
+const COMPASS_MAP = {N:0,NNE:22.5,NE:45,ENE:67.5,E:90,ESE:112.5,SE:135,SSE:157.5,S:180,SSW:202.5,SW:225,WSW:247.5,W:270,WNW:292.5,NW:315,NNW:337.5,
+  '北':0,'东北':45,'东':90,'东南':135,'南':180,'西南':225,'西':270,'西北':315};
+const CITY_CHIPS = ['珠海','合肥','北京','上海','广州','深圳','成都','乌鲁木齐','拉萨','哈尔滨','三亚','杭州','西安'];
+const WKT_WGS84 = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+const num = v => { const n=Number(v); return Number.isFinite(n)?n:null; };
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',3200); }
+function setMsg(el,cls,text){ el.className='msg '+cls; el.innerHTML=text; }
+function download(blob,name){ const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); }
+function safeName(s){ return String(s||'windrose').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,48); }
+/* 将 PNG 的 pHYs 元数据固定写入 300 ppi（ArcGIS 布局按此识别实际尺寸） */
+function pngWithDpi(blob,dpi){
+  return blob.arrayBuffer().then(ab=>{
+    const buf=new Uint8Array(ab), dv=new DataView(ab);
+    const ppm=Math.round(dpi/0.0254);
+    const phys=new Uint8Array(21), pv=new DataView(phys.buffer);
+    pv.setUint32(0,9,false); phys.set([112,72,89,115],4); // 'pHYs'
+    pv.setUint32(8,ppm,false); pv.setUint32(12,ppm,false); phys[16]=1;
+    pv.setUint32(17,crc32(phys.subarray(4,17)),false);
+    const parts=[buf.subarray(0,8)]; let off=8, inserted=false;
+    while(off+12<=buf.length){
+      const len=dv.getUint32(off,false);
+      const type=String.fromCharCode(buf[off+4],buf[off+5],buf[off+6],buf[off+7]);
+      const end=off+12+len;
+      if(type==='pHYs'){ parts.push(phys); inserted=true; }
+      else{ parts.push(buf.subarray(off,end)); if(type==='IHDR'&&!inserted){ parts.push(phys); inserted=true; } }
+      off=end; if(type==='IEND') break;
+    }
+    if(!inserted) parts.push(phys);
+    return new Blob(parts,{type:'image/png'});
+  });
+}
+/* 8 位索引 PNG（PLTE + tRNS）编码器：
+   canvas.toBlob 内部为预乘 Alpha，透明像素的 RGB 会被清零为 (0,0,0)，
+   ArcMap 在忽略 Alpha 的路径下直接显示黑底。此处直接从 getImageData 构建 PNG：
+   索引 0 = 纯白 (255,255,255) + tRNS 0（完全透明），其余色保留可变透明度；
+   图形白色统一用 #fefefe，便于旧版 ArcMap 以「透明颜色=纯白」精确抠背景。
+   索引 PNG + tRNS 是 ArcMap 图片标记符号 / 指北针库兼容性最好的透明格式。 */
+function pngChunk(type,data){
+  const out=new Uint8Array(12+data.length), dv=new DataView(out.buffer);
+  dv.setUint32(0,data.length,false);
+  for(let i=0;i<4;i++) out[4+i]=type.charCodeAt(i);
+  out.set(data,8);
+  dv.setUint32(8+data.length,crc32(out.subarray(4,8+data.length)),false);
+  return out;
+}
+function zlibStored(raw){
+  const blocks=[]; let pos=0;
+  do{
+    const n=Math.min(65535,raw.length-pos), last=(pos+n>=raw.length)?1:0;
+    const b=new Uint8Array(5+n), v=new DataView(b.buffer);
+    b[0]=last; v.setUint16(1,n,true); v.setUint16(3,(~n)&65535,true);
+    b.set(raw.subarray(pos,pos+n),5); blocks.push(b); pos+=n;
+  }while(pos<raw.length);
+  let a=1,b=0; for(let i=0;i<raw.length;i++){a=(a+raw[i])%65521;b=(b+a)%65521;}
+  const tail=new Uint8Array(4); new DataView(tail.buffer).setUint32(0,((b<<16)|a)>>>0,false);
+  return concatBytes([new Uint8Array([0x78,0x01]),...blocks,tail]);
+}
+function deflateRaw(raw){
+  if(typeof CompressionStream==='function'){
+    try{
+      const cs=new CompressionStream('deflate'), w=cs.writable.getWriter();
+      w.write(raw); w.close();
+      return new Response(cs.readable).arrayBuffer().then(ab=>new Uint8Array(ab));
+    }catch(e){}
+  }
+  return Promise.resolve(zlibStored(raw));
+}
+function pngFromImageData(im,dpi){
+  const w=im.width,h=im.height,src=im.data;
+  const palette=[[255,255,255],[254,254,254]], alpha=[0,255];
+  const kOf=(r,g,b,a)=>(r>>4)+','+(g>>4)+','+(b>>4)+','+(a>>4);
+  const buckets=new Map();
+  for(let i=0;i<src.length;i+=4){
+    const a=src[i+3]; if(a===0) continue;
+    const r=src[i],g=src[i+1],b=src[i+2];
+    if(r===254&&g===254&&b===254&&a===255) continue;
+    const k=kOf(r,g,b,a);
+    let e=buckets.get(k); if(!e){e={r:0,g:0,b:0,a:0,n:0};buckets.set(k,e);}
+    e.r+=r;e.g+=g;e.b+=b;e.a+=a;e.n++;
+  }
+  const exact=new Map();
+  [...buckets.values()].sort((x,y)=>y.n-x.n).slice(0,254).forEach(e=>{
+    const r=Math.round(e.r/e.n),g=Math.round(e.g/e.n),b=Math.round(e.b/e.n),a=Math.round(e.a/e.n);
+    exact.set(kOf(r,g,b,a),palette.length);
+    palette.push([r,g,b]); alpha.push(a);
+  });
+  const idx=new Uint8Array(w*h), cache=new Map();
+  for(let p=0,i=0;p<idx.length;p++,i+=4){
+    const a=src[i+3];
+    if(a===0){idx[p]=0;continue;}
+    const r=src[i],g=src[i+1],b=src[i+2];
+    if(r===254&&g===254&&b===254&&a===255){idx[p]=1;continue;}
+    const key=kOf(r,g,b,a);
+    let ci=cache.get(key);
+    if(ci===undefined){
+      ci=exact.get(key);
+      if(ci===undefined){
+        let best=1,bd=1e18;
+        for(let j=2;j<palette.length;j++){
+          const P=palette[j], d=Math.abs(alpha[j]-a)*3+(P[0]-r)**2+(P[1]-g)**2+(P[2]-b)**2;
+          if(d<bd){bd=d;best=j;}
+        }
+        ci=best;
+      }
+      cache.set(key,ci);
+    }
+    idx[p]=ci;
+  }
+  const raw=new Uint8Array((w+1)*h);
+  for(let y=0;y<h;y++){raw[y*(w+1)]=0;raw.set(idx.subarray(y*w,(y+1)*w),y*(w+1)+1);}
+  return deflateRaw(raw).then(z=>{
+    const ihdr=new Uint8Array(13),iv=new DataView(ihdr.buffer);
+    iv.setUint32(0,w,false);iv.setUint32(4,h,false);
+    ihdr[8]=8;ihdr[9]=3;ihdr[10]=0;ihdr[11]=0;ihdr[12]=0;
+    const plte=new Uint8Array(palette.length*3);
+    palette.forEach((c,i)=>{plte[3*i]=c[0];plte[3*i+1]=c[1];plte[3*i+2]=c[2];});
+    const trns=new Uint8Array(alpha.length); trns.set(alpha);
+    const ppm=Math.round(dpi/0.0254), phys=new Uint8Array(9),pv=new DataView(phys.buffer);
+    pv.setUint32(0,ppm,false);pv.setUint32(4,ppm,false);phys[8]=1;
+    return new Blob([
+      new Uint8Array([137,80,78,71,13,10,26,10]),
+      pngChunk('IHDR',ihdr),pngChunk('PLTE',plte),pngChunk('tRNS',trns),
+      pngChunk('pHYs',phys),pngChunk('IDAT',z),pngChunk('IEND',new Uint8Array(0))
+    ],{type:'image/png'});
+  });
+}
+function whitenTransparentPixels(ctx,w,h){
+  try{
+    const im=ctx.getImageData(0,0,w,h), d=im.data;
+    for(let i=0;i<d.length;i+=4) if(d[i+3]===0){ d[i]=255; d[i+1]=255; d[i+2]=255; }
+    ctx.putImageData(im,0,0);
+  }catch(e){}
+}
+const PPI_EXPORT=300;
+
+/* GCJ-02 -> WGS84（腾讯地图坐标为 GCJ-02，ERA5 格点为 WGS84） */
+function gcj02ToWgs84(lat,lon){
+  const a=6378245.0, ee=0.00669342162296594323;
+  function tLat(x,y){let r=-100+2*x+3*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x));r+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;r+=(20*Math.sin(y*Math.PI)+40*Math.sin(y/3*Math.PI))*2/3;r+=(160*Math.sin(y/12*Math.PI)+320*Math.sin(y*Math.PI/30))*2/3;return r;}
+  function tLon(x,y){let r=300+x+2*y+0.1*x*x+0.1*x*y+0.1*Math.sqrt(Math.abs(x));r+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;r+=(20*Math.sin(x*Math.PI)+40*Math.sin(x/3*Math.PI))*2/3;r+=(150*Math.sin(x/12*Math.PI)+300*Math.sin(x/30*Math.PI))*2/3;return r;}
+  let dLat=tLat(lon-105,lat-35), dLon=tLon(lon-105,lat-35);
+  const radLat=lat/180*Math.PI; let magic=Math.sin(radLat); magic=1-ee*magic*magic;
+  const sqrtMagic=Math.sqrt(magic);
+  dLat=(dLat*180)/((a*(1-ee))/(magic*sqrtMagic)*Math.PI);
+  dLon=(dLon*180)/(a/sqrtMagic*Math.cos(radLat)*Math.PI);
+  return {lat:lat-dLat, lon:lon-dLon};
+}
+function compassLabel(az,n){
+  const idx=Math.round(((az%360)+360)%360/(360/n))%n;
+  if(n===4) return COMPASS4[idx];
+  if(n===8) return COMPASS8[idx];
+  if(n===16) return COMPASS16[idx];
+  return String(Math.round(az))+'°';
+}
+function colorForClass(i,n,theme){
+  const cs=(THEMES[theme]||THEMES.meteo).colors;
+  if(n<=1) return cs[Math.floor(cs.length/2)];
+  const p=i/(n-1)*(cs.length-1), lo=Math.floor(p), hi=Math.min(cs.length-1,lo+1), f=p-lo;
+  return mixHex(cs[lo],cs[hi],f);
+}
+function mixHex(a,b,t){
+  const pa=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)), pb=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));
+  return '#'+pa.map((v,i)=>Math.round(v*(1-t)+pb[i]*t).toString(16).padStart(2,'0')).join('');
+}
+function hexToRgb(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; }
+function rgbToInt(h){ const [r,g,b]=hexToRgb(h); return (r<<16)|(g<<8)|b; }
+/* 近似 ACI 色（仅用于图层默认色；实体使用 420 真彩色） */
+function hexToAci(h){
+  const [r,g,b]=hexToRgb(h), opts=[[1,255,0,0],[2,255,255,0],[3,0,255,0],[4,0,255,255],[5,0,0,255],[6,255,0,255],[7,255,255,255],[30,255,127,0],[140,153,153,153],[150,100,100,100]];
+  let best=7,d=1e9;
+  for(const [c,R,G,B] of opts){ const dd=(r-R)**2+(g-G)**2+(b-B)**2; if(dd<d){d=dd;best=c;} }
+  return best;
+}
+const dateFmt = d => { const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); };
+const dateFmtUTC = d => d.toISOString().slice(0,10);
+function concatBytes(arrs){ const n=arrs.reduce((s,a)=>s+a.byteLength,0), out=new Uint8Array(n); let o=0; arrs.forEach(a=>{out.set(a,o);o+=a.byteLength;}); return out; }
+function truncateUtf8(s,maxBytes){
+  const out=[]; let n=0;
+  for(const ch of String(s)){ const b=enc.encode(ch); if(n+b.length>maxBytes) break; out.push(ch); n+=b.length; }
+  return out.join('');
+}
+
+/* ============================================================
+   1. 全局状态
+   ============================================================ */
+const state = {
+  place:null,
+  source:'none', // 'era5' | 'custom'
+  sourceInfo:null,
+  rows:[],       // 归一化记录 {t, dir, spd, freq, spdLabel}
+  rawCols:[],
+  mapping:{dir:'',spd:'',time:'',freq:''},
+  validation:{errors:[],warnings:[],skipped:0,detected:false},
+  settings:{sectors:16,breaks:[0,2,4,6,8],theme:'meteo',title:'',calm:0.5,ringStep:5},
+  agg:null,
+  geom:null,
+  tmap:null,marker:null,map:null,
+  fetchAbort:null
+};
+
+/* ============================================================
+   2. CSV / JSON 解析与字段校验
+   ============================================================ */
+const ALIASES = {
+  dir:['wind_direction','winddirection','direction','dir','wd','deg','angle','bearing','winddir','风向','风向角','风向度数','方位','方位角'],
+  spd:['wind_speed','windspeed','speed','spd','ws','mps','velocity','风速','平均风速','风速ms'],
+  time:['time','datetime','date','timestamp','obs_time','observation_time','日期','时间','观测时间','时刻'],
+  freq:['frequency','freq','percent','percentage','count','counts','n','weight','占比','频率','频次','频数','次数']
+};
+function normKey(k){ return String(k||'').trim().toLowerCase().replace(/[\s_\-\/()（）°%]+/g,''); }
+function detectCol(cols,type){
+  const al=ALIASES[type].map(normKey);
+  for(const a of al){ const i=cols.findIndex(c=>normKey(c)===a); if(i>=0) return cols[i]; }
+  for(const a of al){ const i=cols.findIndex(c=>normKey(c).includes(a)&&a.length>=2); if(i>=0) return cols[i]; }
+  return '';
+}
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const first=text.split('\n').find(l=>l.trim())||'';
+  const delim = first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+  const rows=[]; let cur=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; }
+      else cell+=c;
+    }else{
+      if(c==='"') q=true;
+      else if(c===delim){ cur.push(cell.trim()); cell=''; }
+      else if(c==='\n'){ cur.push(cell.trim()); rows.push(cur); cur=[]; cell=''; }
+      else cell+=c;
+    }
+  }
+  cur.push(cell.trim()); rows.push(cur);
+  return rows.filter(r=>r.some(x=>x!==''));
+}
+function parseDirection(v){
+  if(v==null) return null;
+  let s=String(v).trim().toUpperCase().replace(/°/g,'');
+  if(!s) return null;
+  if(COMPASS_MAP[s]!=null) return COMPASS_MAP[s];
+  if(COMPASS_MAP[String(v).trim()]!=null) return COMPASS_MAP[String(v).trim()];
+  const m=s.match(/^(\d+(?:\.\d+)?)\s*(?:-|~|TO|至)\s*(\d+(?:\.\d+)?)$/);
+  if(m){ let a=+m[1],b=+m[2]; if(a>=0&&a<=360&&b>=0&&b<=360){ let d=b-a; if(d<0)d+=360; return (a+d/2)%360; } }
+  const n=Number(s);
+  if(Number.isFinite(n)&&n>=0&&n<=360) return n%360;
+  return null;
+}
+function parseSpeed(v){
+  if(v==null) return null;
+  let s=String(v).trim().replace(/m\/s|米每秒|米\/秒/gi,'').trim();
+  if(!s) return null;
+  const n=Number(s);
+  if(Number.isFinite(n)&&n>=0) return {val:n,label:null};
+  s=s.replace(/[≥＞>]=?|>=/g,'>=').replace(/[≤＜<]=?|<=/g,'<=');
+  let m=s.match(/^>=\s*(\d+(?:\.\d+)?)\s*\+?$/);
+  if(m){ const a=+m[1]; return {val:a+2,label:'≥'+a}; }
+  m=s.match(/^<=\s*(\d+(?:\.\d+)?)$/);
+  if(m){ const b=+m[1]; return {val:b/2,label:'≤'+b}; }
+  m=s.match(/^<\s*(\d+(?:\.\d+)?)$/);
+  if(m){ const b=+m[1]; return {val:b/2,label:'<'+b}; }
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(?:-|~|TO|至)\s*(\d+(?:\.\d+)?)$/i);
+  if(m){ const a=+m[1],b=+m[2]; return {val:(a+b)/2,label:a+'-'+b}; }
+  return null;
+}
+function parseTime(v){
+  if(v==null||String(v).trim()==='') return null;
+  const s=String(v).trim();
+  if(/^\d{10,13}$/.test(s)){ const n=Number(s); return new Date(n<1e11?n*1000:n); }
+  const d=new Date(s.replace(' ','T'));
+  return isNaN(+d)?null:d;
+}
+const UNIT_FACTOR = {ms:1,kmh:1/3.6,kt:0.514444,mph:0.44704};
+function loadCustomData(text,fmt,opts){
+  opts=opts||{};
+  const V={errors:[],warnings:[],skipped:0,detected:false};
+  let headers=[],matrix=[],jsonRows=null;
+  try{
+    if(fmt==='json'||/^\s*[\[{]/.test(text)){
+      let j=JSON.parse(text);
+      if(!Array.isArray(j)){
+        if(Array.isArray(j.records)) j=j.records;
+        else if(Array.isArray(j.data)) j=j.data;
+        else if(Array.isArray(j.rows)) j=j.rows;
+        else if(j&&typeof j==='object'){
+          const ks=Object.keys(j), lens=ks.map(k=>Array.isArray(j[k])?j[k].length:0), mx=Math.max(...lens);
+          if(mx>0){ jsonRows=[]; for(let i=0;i<mx;i++){const o={};ks.forEach(k=>{if(Array.isArray(j[k]))o[k]=j[k][i];});jsonRows.push(o);} }
+          else throw new Error('JSON 对象中没有数组字段');
+        } else throw new Error('JSON 根节点需为数组或含 records/data/rows 数组');
+      }
+      if(jsonRows===null) jsonRows=j;
+      if(!jsonRows.length) throw new Error('JSON 数组为空');
+      if(typeof jsonRows[0]!=='object'||!jsonRows[0]) throw new Error('JSON 数组元素需为对象');
+      headers=[...new Set(jsonRows.flatMap(r=>Object.keys(r||{})))];
+      matrix=jsonRows.map(r=>headers.map(h=>r[h]==null?'':r[h]));
+    }else{
+      matrix=parseCSV(text);
+      if(matrix.length<2) throw new Error('CSV 至少需要表头行与 1 行数据');
+      headers=matrix[0].map((h,i)=>h||('列'+(i+1)));
+      matrix=matrix.slice(1);
+    }
+  }catch(e){ V.errors.push('解析失败：'+e.message); state.validation=V; renderValidation(); return false; }
+  const cols=headers;
+  let m=opts.mapping||{
+    dir:detectCol(cols,'dir'), spd:detectCol(cols,'spd'),
+    time:detectCol(cols,'time'), freq:detectCol(cols,'freq')
+  };
+  // 自动模式：按是否识别到频率列决定数据模式
+  let mode=opts.mode||'auto';
+  if(mode==='auto') mode = m.freq && !m.time ? 'frequency' : (m.freq && m.time ? 'frequency' : 'records');
+  if(!m.dir){ V.errors.push('未找到「风向」列。请检查表头或使用下方字段映射（支持 wind_direction / 风向 / dir 等）。'); }
+  if(!m.spd){ V.errors.push('未找到「风速」列。请检查表头或使用下方字段映射（支持 wind_speed / 风速 / spd 等）。'); }
+  if(mode==='frequency'&&!m.freq){ V.errors.push('频率汇总模式需要「频率/频次」列（frequency / count / 频率 等）。'); }
+  const iDir=cols.indexOf(m.dir), iSpd=cols.indexOf(m.spd), iTime=cols.indexOf(m.time), iFreq=cols.indexOf(m.freq);
+  state.rawCols=cols; state.mapping=m; state.validation=V;
+  showMapping(cols,m);
+  if(V.errors.length){ renderValidation(); return false; }
+  const factor=UNIT_FACTOR[opts.unit||$('speedUnit').value]||1;
+  const rows=[]; const maxErr=30;
+  matrix.forEach((r,idx)=>{
+    const line=idx+2;
+    if(!r.some(x=>String(x||'').trim()!=='')) return;
+    const d=parseDirection(r[iDir]);
+    if(d===null){ V.skipped++; if(V.errors.length<maxErr) V.errors.push('第 '+line+' 行：风向值「'+(r[iDir]??'')+'」无效（应为 0–360 度或 N/NE 等方位）'); return; }
+    const sp=parseSpeed(r[iSpd]);
+    if(!sp){ V.skipped++; if(V.errors.length<maxErr) V.errors.push('第 '+line+' 行：风速值「'+(r[iSpd]??'')+'」无效（应为非负数值或 0-2 / ≥8 等区间）'); return; }
+    const spd=sp.val*factor;
+    if(spd<0||spd>150){ V.skipped++; if(V.errors.length<maxErr) V.errors.push('第 '+line+' 行：换算后风速 '+spd.toFixed(2)+' m/s 超出合理范围 (0–150)'); return; }
+    let t=null;
+    if(iTime>=0 && String(r[iTime]??'').trim()!==''){
+      t=parseTime(r[iTime]);
+      if(!t){ V.skipped++; if(V.errors.length<maxErr) V.errors.push('第 '+line+' 行：时间「'+r[iTime]+'」无法解析'); return; }
+    }
+    let freq=1;
+    if(iFreq>=0){
+      const f=Number(String(r[iFreq]).replace(/[%％,]/g,'').trim());
+      if(!Number.isFinite(f)||f<0){ V.skipped++; if(V.errors.length<maxErr) V.errors.push('第 '+line+' 行：频率/频次「'+r[iFreq]+'」无效'); return; }
+      freq=f;
+    }
+    rows.push({t,dir:d,spd,spdLabel:sp.label,freq});
+  });
+  if(!rows.length){ V.errors.push('没有有效数据行，请检查字段映射与数值格式。'); renderValidation(); return false; }
+  if(V.skipped) V.warnings.push('已跳过 '+V.skipped+' 行无效记录，保留 '+rows.length+' 行有效数据。');
+  if(mode==='records'&&iFreq<0) V.warnings.push('逐条记录模式：每行权重按 1 计，共 '+rows.length+' 条观测。');
+  if(mode==='frequency') V.warnings.push('频率汇总模式：按频率/频次列加权统计，合计权重 '+rows.reduce((s,r)=>s+r.freq,0).toFixed(2)+'（自动归一化为百分比）。');
+  if(opts.unit&&opts.unit!=='ms') V.warnings.push('已将风速从 '+({kmh:'km/h',kt:'节',mph:'mph'}[opts.unit]||opts.unit)+' 换算为 m/s（系数 '+factor.toFixed(4)+'）。');
+  state.rows=rows; state.source='custom';
+  const tlist=rows.map(r=>r.t).filter(Boolean).sort((a,b)=>a-b);
+  state.sourceInfo={
+    label:'自定义导入数据（'+(fmt==='json'?'JSON':'CSV')+' · '+(mode==='frequency'?'频率汇总':'逐条观测')+'）',
+    url:'本地文件 / 粘贴文本（未上传服务器）',
+    model:'—', resolution:'用户实测或汇总数据',
+    period:(tlist.length?(dateFmt(tlist[0])+' ~ '+dateFmt(tlist[tlist.length-1])):'未含时间字段'),
+    fields:'风向 '+m.dir+'；风速 '+m.spd+(m.time?'；时间 '+m.time:'')+(m.freq&&mode==='frequency'?'；频率 '+m.freq:''),
+    accessed:new Date().toLocaleString('zh-CN'),
+    fileName:opts.fileName||'粘贴文本'
+  };
+  V.detected=true;
+  renderValidation();
+  refresh();
+  setMsg($('dataMsg'),'ok','<b>导入成功：</b>有效 '+rows.length+' 行'+(V.skipped?'，跳过 '+V.skipped+' 行':'')+'。已切换为自定义数据源。');
+  $('srcPill').textContent='自定义数据'; $('srcPill').className='pill custom';
+  return true;
+}
+function showMapping(cols,m){
+  const box=$('mappingBox'); box.style.display='block';
+  const opts=(sel,val)=>{ $(sel).innerHTML='<option value="">（无）</option>'+cols.map(c=>'<option value="'+esc(c)+'"'+(c===val?' selected':'')+'>'+esc(c)+'</option>').join(''); };
+  opts('mapDir',m.dir); opts('mapSpd',m.spd); opts('mapTime',m.time); opts('mapFreq',m.freq);
+}
+function renderValidation(){
+  const V=state.validation, el=$('errList');
+  const items=[...V.errors.map(s=>'✕ '+esc(s)),...V.warnings.map(s=>'⚠ '+esc(s))];
+  if(items.length){ el.innerHTML=items.slice(0,25).join('<br>'); el.classList.add('show'); }
+  else el.classList.remove('show');
+}
+
+/* ============================================================
+   3. 聚合统计（风向来向、0° 正北居中分箱）
+   ============================================================ */
+function speedLabel(lo,hi,isLast){
+  const f=v=>Number.isInteger(v)?String(v):v.toFixed(1);
+  if(isLast) return '≥'+f(lo)+' m/s';
+  return f(lo)+'–'+f(hi)+' m/s';
+}
+function aggregate(rows,cfg){
+  const N=cfg.sectors, breaks=cfg.breaks.slice().sort((a,b)=>a-b), C=breaks.length;
+  const width=360/N, half=width/2;
+  const grid=Array.from({length:N},()=>Array.from({length:C},()=>({w:0,spdSum:0})));
+  let total=0,calm=0,spdSum=0,spdMax=0,spdCount=0,weightedSpd=0;
+  const t0=cfg.timeStart||'', t1=cfg.timeEnd||'';
+  rows.forEach(r=>{
+    const ds=r.t?r.t.toISOString().slice(0,10):'';
+    if(t0&&ds&&ds<t0) return;
+    if(t1&&ds&&ds>t1) return;
+    const w=Number.isFinite(r.freq)?r.freq:1;
+    total+=w;
+    if(r.spd<cfg.calm){ calm+=w; return; }
+    const az=((r.dir%360)+360)%360;
+    const s=Math.floor(((az+half)%360)/width)%N; // 关键：+half 使 0° 落在 N 扇区中心
+    let c=C-1;
+    for(let k=0;k<C-1;k++){ if(r.spd<breaks[k+1]){c=k;break;} }
+    grid[s][c].w+=w; grid[s][c].spdSum+=r.spd*w;
+    spdSum+=r.spd*w; weightedSpd+=r.spd*w; spdCount+=w;
+    if(r.spd>spdMax) spdMax=r.spd;
+  });
+  const denom=total||1;
+  const sectorTotals=grid.map(row=>row.reduce((s,x)=>s+x.w,0));
+  const sectorPct=sectorTotals.map(v=>v/denom*100);
+  const classTotals=Array.from({length:C},(_,c)=>grid.reduce((s,row)=>s+row[c].w,0));
+  const classPct=classTotals.map(v=>v/denom*100);
+  let best=0; for(let i=1;i<N;i++) if(sectorTotals[i]>sectorTotals[best]) best=i;
+  let maxSectorPct=Math.max(...sectorPct,0);
+  const step=cfg.ringStep||5;
+  const maxRing=Math.max(step,Math.ceil((maxSectorPct+0.0001)/step)*step);
+  const classes=Array.from({length:C},(_,c)=>({
+    idx:c, lo:breaks[c], hi:c<C-1?breaks[c+1]:null,
+    label:speedLabel(breaks[c],breaks[c+1],c===C-1), pct:classPct[c], count:classTotals[c]
+  }));
+  const sectors=Array.from({length:N},(_,s)=>({
+    idx:s, az:s*width, label:compassLabel(s*width,N),
+    azFrom:((s*width-half)%360+360)%360, azTo:(s*width+half)%360,
+    count:sectorTotals[s], pct:sectorPct[s],
+    meanSpd:sectorTotals[s]>0?grid[s].reduce((a,x)=>a+x.spdSum,0)/sectorTotals[s]:0,
+    classes:Array.from({length:C},(_,c)=>({count:grid[s][c].w,pct:grid[s][c].w/denom*100,meanSpd:grid[s][c].w?grid[s][c].spdSum/grid[s][c].w:0}))
+  }));
+  return {
+    N,C,width,breaks,classes,sectors,grid,maxRing,
+    total,calm,calmPct:calm/denom*100,meanSpd:spdCount?spdSum/spdCount:0,maxSpd:spdMax,
+    prevailing:sectors[best],dominantClass:classPct.indexOf(Math.max(...classPct)),
+    usedRows:rows.filter(r=>{const ds=r.t?r.t.toISOString().slice(0,10):'';return (!t0||!ds||ds>=t0)&&(!t1||!ds||ds<=t1);}).length
+  };
+}
+
+/* ============================================================
+   4. 统一几何模型（chart units: 中心 (0,0), +Y=北, +X=东, R=100）
+      SVG / DXF / GeoJSON / Shapefile 全部由此生成
+   ============================================================ */
+const CHART = { W:980, H:760, cx:345, cy:400, R:260, k:2.6, U:100 };
+function buildGeometry(agg,cfg){
+  const U=CHART.U;
+  const toPts=(r0,r1,a0,a1,steps)=>{
+    const pts=[];
+    for(let i=0;i<=steps;i++){ const a=(a0+(a1-a0)*i/steps)*Math.PI/180; pts.push([r0*Math.sin(a),r0*Math.cos(a)]); }
+    for(let i=steps;i>=0;i--){ const a=(a0+(a1-a0)*i/steps)*Math.PI/180; pts.push([r1*Math.sin(a),r1*Math.cos(a)]); }
+    return pts; // 由 orientRing 统一校正为 GeoJSON CCW / Shapefile CW
+  };
+  const rings=[]; const nRings=4;
+  for(let i=1;i<=nRings;i++) rings.push({r:U*i/nRings,pct:agg.maxRing*i/nRings});
+  const wedges=[];
+  const half=agg.width/2;
+  agg.sectors.forEach(s=>{
+    agg.classes.forEach(c=>{
+      const d=s.classes[c.idx]; if(d.pct<=0) return;
+        // 堆叠半径使用「本扇区累计频率 / 全部样本」映射到 0..maxRing 对应的图形半径 U
+      const startPct=agg.grid[s.idx].slice(0,c.idx).reduce((a,x)=>a+x.w,0)/agg.total*100;
+      const endPct=startPct+d.pct;
+      const R0=startPct/agg.maxRing*U, R1=endPct/agg.maxRing*U;
+      const a0=s.az-half, a1=s.az+half;
+      wedges.push({
+        sector:s.idx, cls:c.idx, azCenter:s.az, az0:a0, az1:a1,
+        r0:R0, r1:R1, dirLabel:s.label, speedLabel:c.label,
+        freqPct:d.pct, sectorPct:s.pct, count:d.count, meanSpd:d.meanSpd,
+        color:colorForClass(c.idx,agg.C,cfg.theme),
+        points:toPts(R0,R1,a0,a1,Math.max(3,Math.ceil(agg.width/5)))
+      });
+    });
+  });
+  const spokes=[];
+  for(let i=0;i<agg.N;i++){
+    const az=i*agg.width, a=az*Math.PI/180;
+    spokes.push({az,label:compassLabel(az,agg.N),major:(az%90===0),
+      x:U*1.13*Math.sin(a), y:U*1.13*Math.cos(a),
+      x0:0,y0:0,x1:U*Math.sin(a),y1:U*Math.cos(a)});
+  }
+  // 指北针（位于中心东北侧，+Y 为北），所有导出共用
+  const nx=170, ny=82, nr=22;
+  const northArrow={
+    cx:nx, cy:ny, r:nr,
+    ticks:Array.from({length:8},(_,i)=>{const a=i*45*Math.PI/180;return {az:i*45,major:i%2===0,
+      x0:nx+(nr-5)*Math.sin(a),y0:ny+(nr-5)*Math.cos(a),x1:nx+(nr+2)*Math.sin(a),y1:ny+(nr+2)*Math.cos(a)};}),
+    needleN:[[nx,ny+nr-2],[nx-5,ny-3],[nx,ny-7],[nx+5,ny-3]],
+    needleS:[[nx,ny-nr+3],[nx-4,ny+2],[nx,ny+6],[nx+4,ny+2]],
+    labelPos:[nx,ny+nr+9]
+  };
+  // 图例（统一坐标）
+  const legend={x:138,y:28,w:96,rowH:10};
+  return {rings,wedges,spokes,northArrow,legend,U};
+}
+
+/* ============================================================
+   5. SVG 渲染（与导出共用 geom）
+   ============================================================ */
+const g2s=(x,y)=>[CHART.cx+x*CHART.k, CHART.cy-y*CHART.k];
+const ptsToStr=(pts,mapFn)=>pts.map(p=>mapFn(p[0],p[1]).map(v=>v.toFixed(2)).join(',')).join(' ');
+function renderSvg(agg,geom,cfg,opt){
+  opt=opt||{};
+  const K=CHART.k, map=g2s;
+  const title=cfg.title||((state.place?state.place.name:'未命名地区')+' 风玫瑰图');
+  const subtitle=(state.sourceInfo?state.sourceInfo.label:'')+' · '+(state.sourceInfo?state.sourceInfo.period:'');
+  const out=[];
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 '+CHART.W+' '+CHART.H+'" width="'+CHART.W+'" height="'+CHART.H+'" id="windRoseSvg">');
+  out.push('<style>text{font-family:"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif} .wr-wedge{cursor:pointer;transition:opacity .12s} .wr-wedge:hover{opacity:.82;stroke:#13253b;stroke-width:1.4}</style>');
+  out.push('<rect x="0" y="0" width="'+CHART.W+'" height="'+CHART.H+'" fill="#ffffff"/>');
+  if(opt.title!==false){
+    out.push('<text x="34" y="44" font-size="21" font-weight="700" fill="#13253b">'+esc(title)+'</text>');
+    out.push('<text x="34" y="68" font-size="11.5" fill="#6d8096">'+esc(subtitle)+'</text>');
+    out.push('<line x1="34" y1="80" x2="946" y2="80" stroke="#dde5ef" stroke-width="1"/>');
+  }
+  // 网格与刻度
+  out.push('<g fill="none" stroke="#dce5ef" stroke-width="1">');
+  geom.rings.forEach(r=>{ const [cx,cy]=map(0,0); out.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+(r.r*K).toFixed(2)+'" stroke-dasharray="'+(r.r===geom.U?'none':'4 3')+'"'+(r.r===geom.U?' stroke="#9fb3c8" stroke-width="1.3"':'')+'/>'); });
+  geom.spokes.forEach(s=>{ const a=map(s.x0,s.y0),b=map(s.x1,s.y1); out.push('<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="#e2e9f1" stroke-width="0.9"/>'); });
+  out.push('</g>');
+  // 风频楔形（由内向外堆叠风速等级）
+  out.push('<g id="wedges">');
+  geom.wedges.forEach((w,i)=>{
+    out.push('<polygon class="wr-wedge" points="'+ptsToStr(w.points,map)+'" fill="'+w.color+'" stroke="#ffffff" stroke-width="0.7" '+
+      'data-i="'+i+'" data-dir="'+esc(w.dirLabel)+'" data-az="'+w.azCenter+'" data-speed="'+esc(w.speedLabel)+'" data-freq="'+w.freqPct.toFixed(3)+'" data-count="'+w.count.toFixed(1)+'" data-mean="'+w.meanSpd.toFixed(2)+'"/>');
+  });
+  out.push('</g>');
+  // 频率环标注（沿北偏东 6° 放置，白色描边保证在楔形上可读）
+  geom.rings.forEach(r=>{ const [x,y]=map(r.r*Math.sin(6*Math.PI/180),r.r*Math.cos(6*Math.PI/180));
+    out.push('<text x="'+(x+3).toFixed(1)+'" y="'+(y-3).toFixed(1)+'" font-size="10" fill="#40586f" stroke="#ffffff" stroke-width="3" paint-order="stroke">'+r.pct.toFixed(r.pct<10?1:0)+'%</text>'); });
+  // 方位刻度文字
+  geom.spokes.forEach(s=>{
+    const [x,y]=map(s.x,s.y);
+    const major=s.major;
+    const anchor=Math.abs(s.x)<0.1?'middle':(s.x>0?'start':'end');
+    out.push('<text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="'+anchor+'" font-size="'+(major?15:11)+'" font-weight="'+(major?700:500)+'" fill="'+(major?'#13253b':'#5e7389')+'">'+esc(s.label)+'</text>');
+  });
+  // 指北针
+  if(opt.north!==false){
+    const n=geom.northArrow, [ncx,ncy]=map(n.cx,n.cy), nr=n.r*K;
+    out.push('<g id="northArrow">');
+    out.push('<circle cx="'+ncx.toFixed(1)+'" cy="'+ncy.toFixed(1)+'" r="'+(nr+8).toFixed(1)+'" fill="#fbfdff" stroke="#c7d5e4" stroke-width="1.1"/>');
+    out.push('<circle cx="'+ncx.toFixed(1)+'" cy="'+ncy.toFixed(1)+'" r="'+(nr-3).toFixed(1)+'" fill="none" stroke="#dce6f0" stroke-width="0.9"/>');
+    n.ticks.forEach(t=>{ const a=map(t.x0,t.y0),b=map(t.x1,t.y1); out.push('<line x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'" stroke="'+(t.major?'#4a6078':'#a9bacb')+'" stroke-width="'+(t.major?1.5:0.9)+'"/>'); });
+    out.push('<polygon points="'+ptsToStr(n.needleS,map)+'" fill="#ffffff" stroke="#334e69" stroke-width="1.2"/>');
+    out.push('<polygon points="'+ptsToStr(n.needleN,map)+'" fill="#13253b" stroke="#ffffff" stroke-width="0.8"/>');
+    const [lx,ly]=map(n.labelPos[0],n.labelPos[1]);
+    out.push('<text x="'+lx.toFixed(1)+'" y="'+(ly+5).toFixed(1)+'" text-anchor="middle" font-size="14" font-weight="800" fill="#13253b">N</text>');
+    out.push('<text x="'+ncx.toFixed(1)+'" y="'+(ncy+nr+30).toFixed(1)+'" text-anchor="middle" font-size="9.5" fill="#8497ab">指北针 ↑ 正北</text>');
+    out.push('</g>');
+  }
+  // 图例
+  if(opt.legend!==false){
+    const L=geom.legend, [lx,ly]=map(L.x,L.y);
+    out.push('<g id="legend">');
+    out.push('<rect x="'+(lx-12).toFixed(1)+'" y="'+(ly-24).toFixed(1)+'" width="'+(L.w*K+28).toFixed(1)+'" height="'+(agg.C*L.rowH*K+84).toFixed(1)+'" rx="7" fill="#fbfdff" stroke="#e3ebf3"/>');
+    out.push('<text x="'+lx.toFixed(1)+'" y="'+(ly-7).toFixed(1)+'" font-size="12" font-weight="700" fill="#13253b">风速分级 (m/s)</text>');
+    agg.classes.forEach((c,i)=>{
+      const y=ly+i*L.rowH*K;
+      out.push('<rect x="'+lx.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(14)+'" height="'+(L.rowH*K-3).toFixed(1)+'" rx="2" fill="'+colorForClass(i,agg.C,cfg.theme)+'" stroke="#d0dae5" stroke-width="0.5"/>');
+      out.push('<text x="'+(lx+20).toFixed(1)+'" y="'+(y+L.rowH*K-6).toFixed(1)+'" font-size="10.5" fill="#374e66">'+esc(c.label)+' · '+c.pct.toFixed(1)+'%</text>');
+    });
+    const base=ly+agg.C*L.rowH*K+10;
+    out.push('<line x1="'+lx.toFixed(1)+'" y1="'+base.toFixed(1)+'" x2="'+(lx+L.w*K).toFixed(1)+'" y2="'+base.toFixed(1)+'" stroke="#e3ebf3"/>');
+    out.push('<text x="'+lx.toFixed(1)+'" y="'+(base+16).toFixed(1)+'" font-size="10" fill="#5e7389">环刻度 = 全样本频率 (%)</text>');
+    out.push('<text x="'+lx.toFixed(1)+'" y="'+(base+31).toFixed(1)+'" font-size="10" fill="#5e7389">静风 (&lt;'+cfg.calm+' m/s)：'+agg.calmPct.toFixed(1)+'%</text>');
+    out.push('</g>');
+  }
+  // 页脚
+  out.push('<line x1="34" y1="714" x2="946" y2="714" stroke="#e6edf5"/>');
+  out.push('<text x="34" y="735" font-size="10" fill="#7c8ea3">风向为来向（0°=北，顺时针） · 数据：'+esc(state.sourceInfo?state.sourceInfo.label:'—')+' · 时段：'+esc(state.sourceInfo?state.sourceInfo.period:'—')+'</text>');
+  out.push('<text x="34" y="750" font-size="9.5" fill="#93a4b6">坐标基准 WGS84 · 指北针与风玫瑰同向 · 由「风玫瑰 · 指北针交互制图工具」生成</text>');
+  out.push('</svg>');
+  return out.join('\n');
+}
+
+/* ============================================================
+   6. 导出：SVG / PNG
+   ============================================================ */
+function exportSVG(){
+  const svg=renderSvg(state.agg,state.geom,state.settings,{
+    title:$('expTitle').checked,legend:$('expLegend').checked,north:$('expNorth').checked
+  });
+  download(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'.svg');
+  toast('SVG 已导出');
+}
+function exportPNG(){
+  const svg=renderSvg(state.agg,state.geom,state.settings,{
+    title:$('expTitle').checked,legend:$('expLegend').checked,north:$('expNorth').checked
+  });
+  const blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob);
+  const img=new Image();
+  img.onload=()=>{
+    // 固定 300 ppi：印刷宽度 200 mm，按原 viewBox 比例等比放大，不改变布局
+    const pxW=Math.round(200/25.4*PPI_EXPORT), pxH=Math.round(pxW*CHART.H/CHART.W);
+    const cv=document.createElement('canvas');
+    cv.width=pxW; cv.height=pxH;
+    const ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(url);
+    cv.toBlob(b=>{ pngWithDpi(b,PPI_EXPORT).then(out=>{
+      download(out,safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'.png');
+      toast('PNG 已导出（300 ppi · '+pxW+'×'+pxH+'）');
+    }); },'image/png');
+  };
+  img.onerror=()=>{ URL.revokeObjectURL(url); toast('PNG 渲染失败，可先导出 SVG'); };
+  img.src=url;
+}
+
+/* ============================================================
+   7. DXF 基础写入器（AutoCAD 2007 / AC1021，UTF-8，真彩色 420）
+      按 AutoCAD 规范输出完整 HEADER / TABLES / BLOCKS / ENTITIES / OBJECTS，
+      含表与实体句柄、330 属主、100 子类标记及正确的视口与图幅范围，
+      避免 AutoCAD 打开时报「Press ENTER to continue」或显示空白。
+   ============================================================ */
+function createDxfBuilder(unit){
+  const L=[]; let hid=0x100;
+  const pair=(c,v)=>{L.push(String(c).padStart(3,' '),String(v));};
+  const h=()=>(hid++).toString(16).toUpperCase();
+  const hdr={};
+  const hp=(name,code,val)=>{pair(9,name);pair(code,val);hdr[name]=L.length-1;};
+  const patch=(name,val)=>{if(hdr[name]!=null)L[hdr[name]]=String(val);};
+  const hp2=(name,x,y)=>{pair(9,name);pair(10,x);pair(20,y);hdr[name]=[L.length-3,L.length-1];};
+  const patch2=(name,x,y)=>{const p=hdr[name];if(p){L[p[0]]=String(x);L[p[1]]=String(y);}};
+  const hp3=(name,x,y,z)=>{pair(9,name);pair(10,x);pair(20,y);pair(30,z);hdr[name]=[L.length-5,L.length-3,L.length-1];};
+  const patch3=(name,x,y,z)=>{const p=hdr[name];if(p){L[p[0]]=String(x);L[p[1]]=String(y);L[p[2]]=String(z);}};
+  const rgb=hex=>{const [r,g,b]=hexToRgb(hex);return (r<<16)|(g<<8)|b;};
+  const aci=hex=>hexToAci(hex);
+  const layers=[];
+  // 图层 0 由 start() 统一写入（含必需的 390 打印样式句柄），此处不可重复声明，否则 AutoCAD 报「跳过 0 的重复定义」
+  const addLayer=(name,hex)=>{ if(name==='0') return; if(!layers.some(x=>x.name===name)) layers.push({name,aci:aci(hex),rgb:rgb(hex),handle:h()}); };
+  let minX=1e20,minY=1e20,maxX=-1e20,maxY=-1e20;
+  const bb=(x,y)=>{ if(x<minX)minX=x; if(y<minY)minY=y; if(x>maxX)maxX=x; if(y>maxY)maxY=y; };
+  const ent=(type,sub,layer,color,data,extra)=>{
+    pair(0,type); pair(5,h()); pair(330,'9'); pair(100,'AcDbEntity'); pair(8,layer||'0');
+    if(color){ pair(62,aci(color)); pair(420,rgb(color)); }
+    pair(100,sub);
+    data.forEach(([c,v])=>pair(c,v));
+    if(extra) extra.forEach(([c,v])=>pair(c,v));
+  };
+  const start=()=>{
+    pair(0,'SECTION');pair(2,'HEADER');
+    pair(9,'$ACADVER');pair(1,'AC1021');
+    pair(9,'$ACADMAINTVER');pair(70,25);
+    pair(9,'$DWGCODEPAGE');pair(3,'ANSI_1252'); // AutoCAD 要求 ANSI 代码页，UTF-8 为 R2007 默认编码
+    pair(9,'$INSUNITS');pair(70,unit==='m'?6:4);
+    pair(9,'$MEASUREMENT');pair(70,1);
+    pair(9,'$LUNITS');pair(70,2); pair(9,'$LUPREC');pair(70,4);
+    pair(9,'$CLAYER');pair(8,'0'); pair(9,'$TEXTSTYLE');pair(7,'Standard');
+    pair(9,'$CELTYPE');pair(6,'ByLayer'); pair(9,'$CECOLOR');pair(62,256);
+    pair(9,'$LTSCALE');pair(40,1.0); pair(9,'$CELTSCALE');pair(40,1.0);
+    pair(9,'$TILEMODE');pair(70,1); pair(9,'$FILLMODE');pair(70,1);
+    pair(9,'$QTEXTMODE');pair(70,0); pair(9,'$ATTMODE');pair(70,1);
+    hp3('$EXTMIN',1e20,1e20,1e20);
+    hp3('$EXTMAX',-1e20,-1e20,-1e20);
+    hp2('$LIMMIN',0,0);
+    hp2('$LIMMAX',420,297);
+    hp('$VIEWCTR',10,0); pair(20,0);
+    hp('$VIEWSIZE',40,100);
+    hp('$HANDSEED',5,'FFFF');
+    pair(0,'ENDSEC');
+
+    pair(0,'SECTION');pair(2,'TABLES');
+    // VPORT：初始视口中心与高度在 end() 中按实际图形范围修正，避免打开后空白
+    pair(0,'TABLE');pair(2,'VPORT');pair(5,'1');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,1);
+    pair(0,'VPORT');pair(5,'25');pair(330,'1');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbViewportTableRecord');
+    pair(2,'*Active');pair(70,0);
+    pair(10,0); const vpLLX=L.length-1;
+    pair(20,0); const vpLLY=L.length-1;
+    pair(11,1);pair(21,1);
+    pair(12,0); const vpCX=L.length-1;
+    pair(22,0); const vpCY=L.length-1;
+    pair(13,0);pair(23,0);
+    pair(14,0.5);pair(24,0.5);pair(15,0.5);pair(25,0.5);pair(16,0);pair(26,0);pair(36,1);
+    pair(17,0);pair(27,0);pair(37,0);
+    pair(40,100); const vpH=L.length-1;
+    pair(41,1.6);pair(42,50);pair(43,0);pair(44,0);
+    pair(50,0);pair(51,0);pair(71,0);pair(72,100);pair(73,1);pair(74,3);
+    pair(75,0);pair(76,0);pair(77,0);pair(78,0);pair(281,0);pair(65,0);pair(146,0);
+    hdr.VP={llx:vpLLX,lly:vpLLY,cx:vpCX,cy:vpCY,h:vpH};
+    pair(0,'ENDTAB');
+
+    pair(0,'TABLE');pair(2,'LTYPE');pair(5,'2');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,3);
+    [['ByBlock','22'],['ByLayer','21'],['Continuous','20']].forEach(([n,id])=>{
+      pair(0,'LTYPE');pair(5,id);pair(330,'2');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbLinetypeTableRecord');
+      pair(2,n);pair(70,0);pair(3,'');pair(72,65);pair(73,0);pair(40,0);
+    });
+    pair(0,'ENDTAB');
+
+    pair(0,'TABLE');pair(2,'LAYER');pair(5,'3');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,1+layers.length);
+    pair(0,'LAYER');pair(5,'23');pair(330,'3');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbLayerTableRecord');
+    pair(2,'0');pair(70,0);pair(62,7);pair(6,'Continuous');pair(370,-3);pair(390,'F');
+    layers.forEach(l=>{
+      pair(0,'LAYER');pair(5,l.handle);pair(330,'3');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbLayerTableRecord');
+      pair(2,l.name);pair(70,0);pair(62,l.aci);pair(6,'Continuous');pair(370,-3);pair(390,'F');
+      if(l.rgb!==0xFFFFFF) pair(420,l.rgb);
+    });
+    pair(0,'ENDTAB');
+
+    pair(0,'TABLE');pair(2,'STYLE');pair(5,'4');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,1);
+    pair(0,'STYLE');pair(5,'24');pair(330,'4');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbTextStyleTableRecord');
+    pair(2,'Standard');pair(70,0);pair(40,0);pair(41,1);pair(50,0);pair(71,0);pair(42,2.5);pair(3,'simfang.ttf');pair(4,'');
+    pair(0,'ENDTAB');
+
+    pair(0,'TABLE');pair(2,'VIEW');pair(5,'5');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,0);pair(0,'ENDTAB');
+    pair(0,'TABLE');pair(2,'UCS');pair(5,'6');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,0);pair(0,'ENDTAB');
+    pair(0,'TABLE');pair(2,'APPID');pair(5,'7');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,1);
+    pair(0,'APPID');pair(5,'1F');pair(330,'7');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbRegAppTableRecord');
+    pair(2,'ACAD');pair(70,0);
+    pair(0,'ENDTAB');
+
+    // DIMSTYLE 为 AC1021 必需符号表，缺失时 AutoCAD 报 eMissingSymbolTable 并丢弃全部图形
+    pair(0,'TABLE');pair(2,'DIMSTYLE');pair(5,'2A');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,1);
+    pair(100,'AcDbDimStyleTable');pair(71,0);
+    pair(0,'DIMSTYLE');pair(105,'2B');pair(330,'2A');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbDimStyleTableRecord');
+    pair(2,'Standard');pair(70,0);pair(340,'24');
+    pair(0,'ENDTAB');
+
+    pair(0,'TABLE');pair(2,'BLOCK_RECORD');pair(5,'8');pair(330,'0');pair(100,'AcDbSymbolTable');pair(70,2);
+    pair(0,'BLOCK_RECORD');pair(5,'9');pair(330,'8');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbBlockTableRecord');
+    pair(2,'*Model_Space');pair(340,'1B');pair(70,0);pair(280,1);pair(281,0);
+    pair(0,'BLOCK_RECORD');pair(5,'1A');pair(330,'8');pair(100,'AcDbSymbolTableRecord');pair(100,'AcDbBlockTableRecord');
+    pair(2,'*Paper_Space');pair(340,'1C');pair(70,0);pair(280,1);pair(281,0);
+    pair(0,'ENDTAB');
+    pair(0,'ENDSEC');
+
+    pair(0,'SECTION');pair(2,'BLOCKS');
+    [['*Model_Space','9','1B','1D'],['*Paper_Space','1A','1C','1E']].forEach(([n,rec,blk,endBlk])=>{
+      pair(0,'BLOCK');pair(5,blk);pair(330,rec);pair(100,'AcDbEntity');pair(8,'0');pair(100,'AcDbBlockBegin');
+      pair(2,n);pair(70,0);pair(10,0);pair(20,0);pair(30,0);pair(3,n);pair(1,'');
+      pair(0,'ENDBLK');pair(5,endBlk);pair(330,rec);pair(100,'AcDbEntity');pair(8,'0');pair(100,'AcDbBlockEnd');
+    });
+    pair(0,'ENDSEC');
+    pair(0,'SECTION');pair(2,'ENTITIES');
+  };
+  const end=()=>{
+    if(minX>maxX){minX=-10;minY=-10;maxX=10;maxY=10;}
+    const pad=Math.max(maxX-minX,maxY-minY)*0.08+1e-3;
+    const x0=minX-pad,y0=minY-pad,x1=maxX+pad,y1=maxY+pad;
+    const cx=(x0+x1)/2, cy=(y0+y1)/2, aspect=1.6;
+    const vh=Math.max((x1-x0)/aspect,(y1-y0));
+    patch3('$EXTMIN',minX.toFixed(4),minY.toFixed(4),'0.0000');
+    patch3('$EXTMAX',maxX.toFixed(4),maxY.toFixed(4),'0.0000');
+    patch2('$LIMMIN',x0.toFixed(4),y0.toFixed(4));
+    patch2('$LIMMAX',x1.toFixed(4),y1.toFixed(4));
+    // 修正 VPORT *Active：10/20 为视图左下角（WCS），12/22 为视图中心，40 为视图高度
+    L[hdr.VP.llx]=(cx-vh*aspect/2).toFixed(4);
+    L[hdr.VP.lly]=(cy-vh/2).toFixed(4);
+    L[hdr.VP.cx]=cx.toFixed(4);
+    L[hdr.VP.cy]=cy.toFixed(4);
+    L[hdr.VP.h]=vh.toFixed(4);
+    patch('$VIEWCTR',cx.toFixed(4)); patch('$VIEWSIZE',vh.toFixed(4));
+    patch('$HANDSEED',(hid+1).toString(16).toUpperCase());
+    pair(0,'ENDSEC');
+    // OBJECTS：根字典 + 布局字典 + Model / Layout1 布局
+    pair(0,'SECTION');pair(2,'OBJECTS');
+    pair(0,'DICTIONARY');pair(5,'A');pair(330,'0');pair(100,'AcDbDictionary');pair(281,1);
+    pair(3,'ACAD_LAYOUT');pair(350,'B');
+    pair(3,'ACAD_PLOTSTYLENAME');pair(350,'E');
+    pair(0,'DICTIONARY');pair(5,'B');pair(330,'A');pair(100,'AcDbDictionary');pair(281,1);
+    pair(3,'Model');pair(350,'C'); pair(3,'Layout1');pair(350,'D');
+    [['C','Model','9','1'],['D','Layout1','1A','0']].forEach(([id,name,blk,flag])=>{
+      pair(0,'LAYOUT');pair(5,id);pair(330,'B');pair(100,'AcDbPlotSettings');
+      pair(1,'');pair(4,'A3');pair(6,'');pair(40,7.5);pair(41,20);pair(42,7.5);pair(43,20);
+      pair(44,420);pair(45,297);pair(46,0);pair(47,0);pair(48,0);pair(49,0);pair(140,0);pair(141,0);
+      pair(142,1);pair(143,1);pair(70,1024);pair(72,1);pair(73,0);pair(74,5);pair(7,'');pair(75,16);
+      pair(76,0);pair(77,2);pair(78,300);pair(147,1);pair(148,0);pair(149,0);
+      pair(100,'AcDbLayout');pair(1,name);pair(70,1);pair(71,Number(flag));
+      pair(10,0);pair(20,0);pair(11,420);pair(21,297);pair(12,0);pair(22,0);pair(32,0);
+      pair(14,1e20);pair(24,1e20);pair(34,1e20);pair(15,-1e20);pair(25,-1e20);pair(35,-1e20);
+      pair(146,0);pair(13,0);pair(23,0);pair(33,0);pair(16,1);pair(26,0);pair(36,0);
+      pair(17,0);pair(27,1);pair(37,0);pair(76,1);pair(330,blk);
+    });
+    // 打印样式字典（R2007 LAYER 记录的 390 必须指向有效对象，否则 AutoCAD 报「未收到打印样式名」）
+    pair(0,'ACDBDICTIONARYWDFLT');pair(5,'E');pair(330,'A');pair(100,'AcDbDictionary');pair(281,1);
+    pair(3,'Normal');pair(350,'F');pair(100,'AcDbDictionaryWithDefault');pair(340,'F');
+    pair(0,'ACDBPLACEHOLDER');pair(5,'F');pair(330,'E');
+    pair(0,'ENDSEC');
+    pair(0,'EOF');
+    return L.join('\r\n')+'\r\n';
+  };
+  const line=(a,b,layer,color)=>{
+    bb(a[0],a[1]);bb(b[0],b[1]);
+    ent('LINE','AcDbLine',layer,color,
+      [[10,a[0].toFixed(4)],[20,a[1].toFixed(4)],[30,0],[11,b[0].toFixed(4)],[21,b[1].toFixed(4)],[31,0]]);
+  };
+  const circle=(x,y,r,layer,color)=>{
+    bb(x-r,y-r);bb(x+r,y+r);
+    ent('CIRCLE','AcDbCircle',layer,color,
+      [[10,x.toFixed(4)],[20,y.toFixed(4)],[30,0],[40,r.toFixed(4)]]);
+  };
+  const poly=(pts,layer,color,closed)=>{
+    if(!pts||pts.length<2) return;
+    pts.forEach(pt=>bb(pt[0],pt[1]));
+    const data=[[90,pts.length],[70,closed?1:0]];
+    pts.forEach(pt=>data.push([10,pt[0].toFixed(4)],[20,pt[1].toFixed(4)]));
+    ent('LWPOLYLINE','AcDbPolyline',layer,color,data);
+  };
+  const solid=(a,b,c,d,layer,color)=>{
+    [a,b,c,d].forEach(pt=>bb(pt[0],pt[1]));
+    ent('SOLID','AcDbTrace',layer,color,
+      [[10,a[0].toFixed(4)],[20,a[1].toFixed(4)],[30,0],
+       [11,b[0].toFixed(4)],[21,b[1].toFixed(4)],[31,0],
+       [12,d[0].toFixed(4)],[22,d[1].toFixed(4)],[32,0],
+       [13,c[0].toFixed(4)],[23,c[1].toFixed(4)],[33,0]]);
+  };
+  const text=(s,x,y,height,layer,color)=>{
+    s=String(s==null?'':s).replace(/[\r\n]+/g,' ');
+    if(!s.trim()) return; // AutoCAD 拒绝空 TEXT 实体
+    bb(x,y);bb(x+height*s.length*0.6,y+height);
+    ent('TEXT','AcDbText',layer,color,
+      [[10,x.toFixed(4)],[20,y.toFixed(4)],[30,0],[40,height.toFixed(4)],[1,s],[7,'Standard'],[50,0]],
+      [[100,'AcDbText']]);
+  };
+  return {start,end,addLayer,line,circle,poly,solid,text};
+}
+
+function buildDXF(agg,geom,cfg,opt){
+  const unit=$('dxfUnit').value==='m'?'m':'mm';
+  const S=unit==='m'?(Number($('gisRadius').value)||1000)/geom.U:10; // 1 chart unit -> S
+  const p=(x,y)=>[x*S,y*S];
+  const D=createDxfBuilder(unit);
+  D.addLayer('0','#ffffff');
+  D.addLayer('WR_GRID','#a8bbce'); D.addLayer('WR_AXIS','#4a6078');
+  D.addLayer('WR_LABEL','#13253b'); D.addLayer('WR_NORTH','#13253b');
+  D.addLayer('WR_LEGEND','#4a6078'); D.addLayer('WR_TITLE','#13253b');
+  agg.classes.forEach((c,i)=>D.addLayer('WR_SPD_'+(i+1),colorForClass(i,agg.C,cfg.theme)));
+  D.start();
+  geom.rings.forEach(r=>D.circle(0,0,r.r*S,'WR_GRID','#a8bbce'));
+  geom.spokes.forEach(s=>D.line(p(s.x0,s.y0),p(s.x1,s.y1),'WR_GRID','#a8bbce'));
+  geom.spokes.forEach(s=>{ const q=p(s.x,s.y); D.text(s.label,q[0],q[1],s.major?9*S/10:6*S/10,'WR_LABEL','#13253b'); });
+  geom.rings.forEach(r=>{ const q=p(r.r*Math.sin(6*Math.PI/180),r.r*Math.cos(6*Math.PI/180)); D.text(r.pct.toFixed(1)+'%',q[0],q[1],3.2*S/10,'WR_GRID','#a8bbce'); });
+  geom.wedges.forEach(w=>{
+    const layer='WR_SPD_'+(w.cls+1);
+    D.poly(w.points.map(pt=>p(pt[0],pt[1])),layer,w.color,true);
+    const steps=Math.max(3,Math.ceil(agg.width/5));
+    const A=(a,r)=>p(r*Math.sin(a*Math.PI/180),r*Math.cos(a*Math.PI/180));
+    for(let k=0;k<steps;k++){
+      const a0=w.az0+(w.az1-w.az0)*k/steps, a1=w.az0+(w.az1-w.az0)*(k+1)/steps;
+      D.solid(A(a0,w.r0),A(a0,w.r1),A(a1,w.r1),A(a1,w.r0),layer,w.color);
+    }
+  });
+  if(opt.north!==false){
+    const n=geom.northArrow;
+    D.circle(n.cx*S,n.cy*S,(n.r+3)*S,'WR_NORTH','#13253b');
+    n.ticks.forEach(t=>D.line(p(t.x0,t.y0),p(t.x1,t.y1),'WR_NORTH','#13253b'));
+    D.poly(n.needleN.map(q=>p(q[0],q[1])),'WR_NORTH','#13253b',true);
+    D.poly(n.needleS.map(q=>p(q[0],q[1])),'WR_NORTH','#ffffff',true);
+    const lp=p(n.labelPos[0],n.labelPos[1]);
+    D.text('N',lp[0],lp[1],8*S/10,'WR_NORTH','#13253b');
+  }
+  if(opt.legend!==false){
+    const L=geom.legend;
+    agg.classes.forEach((c,i)=>{
+      const y=L.y-i*L.rowH, x=L.x;
+      D.solid(p(x,y),p(x+9,y),p(x+9,y-6),p(x,y-6),'WR_LEGEND',colorForClass(i,agg.C,cfg.theme));
+      const t=p(x+12,y-5); D.text(c.label,t[0],t[1],3.4*S/10,'WR_LEGEND','#4a6078');
+    });
+    const t=p(L.x,L.y+8);
+    D.text('Freq rings: % of all samples; Calm(< '+cfg.calm+' m/s): '+agg.calmPct.toFixed(1)+'%',t[0],t[1],3*S/10,'WR_LEGEND','#4a6078');
+  }
+  if(opt.title!==false){
+    const t=p(-95,118);
+    D.text(cfg.title||((state.place?state.place.name:'Wind Rose')+' Wind Rose'),t[0],t[1],8*S/10,'WR_TITLE','#13253b');
+    const t2=p(-95,110);
+    D.text((state.sourceInfo?state.sourceInfo.label:'')+' | '+(state.sourceInfo?state.sourceInfo.period:'')+' | Wind FROM direction, 0 deg = North',t2[0],t2[1],3.6*S/10,'WR_TITLE','#13253b');
+  }
+  return D.end();
+}
+
+/* ============================================================
+   8. 导出：GeoJSON / Shapefile（WGS84, 同一几何 + 锚点）
+   ============================================================ */
+function geoConverter(){
+  const lat=Number($('anchorLat').value)||0, lon=Number($('anchorLon').value)||0;
+  const R=Number($('gisRadius').value)||1000;
+  const U=CHART.U, mpu=R/U;
+  const cosLat=Math.max(0.01,Math.cos(lat*Math.PI/180));
+  const conv=(x,y)=>[lon+(x*mpu)/(111320*cosLat), lat+(y*mpu)/110540];
+  return {conv,lat,lon,R,mpu};
+}
+function ringArea(pts){ let s=0; for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length]; s+=a[0]*b[1]-b[0]*a[1];} return s/2; }
+function orientRing(pts,ccw){ const closed=pts.length>2&&pts[0][0]===pts[pts.length-1][0]&&pts[0][1]===pts[pts.length-1][1];
+  const core=closed?pts.slice(0,-1):pts.slice();
+  const a=ringArea(core);
+  if((ccw&&a<0)||(!ccw&&a>0)) core.reverse();
+  core.push([core[0][0],core[0][1]]);
+  return core;
+}
+function buildFeatures(agg,geom,cfg){
+  const {conv,lat,lon,R}=geoConverter();
+  const baseProps={
+    source:state.sourceInfo?state.sourceInfo.label:'',
+    period:state.sourceInfo?state.sourceInfo.period:'',
+    station:state.place?state.place.name:'',
+    center_lon:+lon.toFixed(6),center_lat:+lat.toFixed(6),
+    symbol_radius_m:R,convention:'wind FROM direction; 0 deg = North (+Y)',
+    calm_pct:+agg.calmPct.toFixed(2),mean_speed_ms:+agg.meanSpd.toFixed(2),
+    prevailing_dir:agg.prevailing.label
+  };
+  const wedges=geom.wedges.map(w=>({
+    type:'Feature',
+    properties:Object.assign({},baseProps,{
+      feature:'wind_rose_wedge',sector:w.sector,dir_label:w.dirLabel,
+      az_center:w.azCenter,az_from:w.az0,az_to:w.az1,
+      speed_class:w.cls+1,speed_range:w.speedLabel,
+      freq_pct:+w.freqPct.toFixed(4),sector_pct:+w.sectorPct.toFixed(4),
+      count:+w.count.toFixed(2),mean_speed_ms_class:+w.meanSpd.toFixed(3),color:w.color
+    }),
+    geometry:{type:'Polygon',coordinates:[orientRing(w.points.map(q=>conv(q[0],q[1])),true)]} // GeoJSON RFC7946: 外环 CCW
+  }));
+  const lines=[];
+  geom.rings.forEach(r=>{
+    const pts=[]; for(let i=0;i<=72;i++){const a=i*5*Math.PI/180; pts.push(conv(r.r*Math.sin(a),r.r*Math.cos(a)));}
+    lines.push({type:'Feature',properties:Object.assign({},baseProps,{feature:'grid_ring',ring_pct:r.pct}),geometry:{type:'LineString',coordinates:pts}});
+  });
+  geom.spokes.forEach(s=>lines.push({type:'Feature',properties:Object.assign({},baseProps,{feature:'axis',dir_label:s.label,az:s.az}),
+    geometry:{type:'LineString',coordinates:[conv(s.x0,s.y0),conv(s.x1,s.y1)]}}));
+  const n=geom.northArrow;
+  lines.push({type:'Feature',properties:Object.assign({},baseProps,{feature:'north_arrow_needle',dir_label:'N',az:0}),
+    geometry:{type:'Polygon',coordinates:[orientRing(n.needleN.map(q=>conv(q[0],q[1])),true)]}});
+  lines.push({type:'Feature',properties:Object.assign({},baseProps,{feature:'north_arrow_ring',dir_label:'N'}),
+    geometry:{type:'LineString',coordinates:Array.from({length:73},(_,i)=>{const a=i*5*Math.PI/180;return conv(n.cx+(n.r+3)*Math.sin(a),n.cy+(n.r+3)*Math.cos(a));})}});
+  n.ticks.forEach(t=>lines.push({type:'Feature',properties:Object.assign({},baseProps,{feature:'north_arrow_tick',az:t.az}),
+    geometry:{type:'LineString',coordinates:[conv(t.x0,t.y0),conv(t.x1,t.y1)]}}));
+  const point={type:'Feature',properties:Object.assign({},baseProps,{feature:'station_center',name:state.place?state.place.name:'Wind Rose Center'}),
+    geometry:{type:'Point',coordinates:conv(0,0)}};
+  return {wedges,lines,point};
+}
+function exportGeoJSON(){
+  const F=buildFeatures(state.agg,state.geom,state.settings);
+  const fc={type:'FeatureCollection',name:'wind_rose',
+    crs:{type:'name',properties:{name:'urn:ogc:def:crs:OGC:1.3:CRS84'}},
+    metadata:{source:state.sourceInfo,coordinate_system:'EPSG:4326 / WGS84',note:'Wind rose symbol centered at anchor lon/lat; +Y (North) = increasing latitude; north arrow points +Y.'},
+    features:[...F.wedges,...F.lines,F.point]};
+  download(new Blob([JSON.stringify(fc,null,2)],{type:'application/geo+json;charset=utf-8'}),safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'.geojson');
+  toast('GeoJSON 已导出（ArcGIS 可直接添加）');
+}
+
+/* --- 最小 ZIP (STORE, CRC32) --- */
+const CRC_TABLE=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC_TABLE[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+const enc=new TextEncoder();
+function makeZip(files){
+  const parts=[],cd=[];let off=0;
+  files.forEach(f=>{
+    const name=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):new Uint8Array(f.data),crc=crc32(data);
+    const lh=new Uint8Array(30+name.length),lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);
+    lv.setUint16(10,0,true);lv.setUint16(12,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);
+    lv.setUint32(22,data.length,true);lv.setUint16(26,name.length,true);lv.setUint16(28,0,true);
+    lh.set(name,30); parts.push(lh,data);
+    const ch=new Uint8Array(46+name.length),cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);
+    cv.setUint16(10,0,true);cv.setUint16(12,0,true);cv.setUint16(14,0,true);cv.setUint32(16,crc,true);
+    cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,name.length,true);
+    cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);
+    cv.setUint32(38,0,true);cv.setUint32(42,off,true);ch.set(name,46);cd.push(ch);
+    off+=lh.length+data.length;
+  });
+  const cdSize=cd.reduce((s,x)=>s+x.length,0);
+  const eocd=new Uint8Array(22),ev=new DataView(eocd.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true);ev.setUint32(16,off,true);ev.setUint16(20,0,true);
+  return new Blob([...parts,...cd,eocd],{type:'application/zip'});
+}
+/* --- Shapefile 二进制构建 --- */
+function shpHeader(shapeType,numRecords,box){
+  const b=new ArrayBuffer(100),v=new DataView(b);
+  const setBE=(o,n)=>{for(let i=0;i<4;i++)v.setUint8(o+i,(n>>>(24-8*i))&255);};
+  setBE(0,9994); setBE(24,50); v.setInt32(28,1000,true); v.setInt32(32,shapeType,true);
+  const [xmin,ymin,xmax,ymax]=box;
+  v.setFloat64(36,xmin,true);v.setFloat64(44,ymin,true);v.setFloat64(52,xmax,true);v.setFloat64(60,ymax,true);
+  for(let i=68;i<100;i+=8) v.setFloat64(i,0,true);
+  return new Uint8Array(b);
+}
+function shpRecord(num,content){
+  const b=new ArrayBuffer(8+content.byteLength),v=new DataView(b);
+  v.setInt32(0,num,false); v.setInt32(4,content.byteLength/2,false);
+  new Uint8Array(b,8).set(new Uint8Array(content));
+  return new Uint8Array(b);
+}
+function polyContent(shapeType,rings){
+  const pts=rings.flat(),n=pts.length;
+  let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity;
+  pts.forEach(([x,y])=>{xmin=Math.min(xmin,x);ymin=Math.min(ymin,y);xmax=Math.max(xmax,x);ymax=Math.max(ymax,y);});
+  const b=new ArrayBuffer(44+4*rings.length+16*n),v=new DataView(b);
+  v.setInt32(0,shapeType,true);
+  v.setFloat64(4,xmin,true);v.setFloat64(12,ymin,true);v.setFloat64(20,xmax,true);v.setFloat64(28,ymax,true);
+  v.setInt32(36,rings.length,true);v.setInt32(40,n,true);
+  let off=44; let start=0;
+  rings.forEach(r=>{ v.setInt32(off,start,true); off+=4; start+=r.length; });
+  pts.forEach(([x,y])=>{ v.setFloat64(off,x,true); off+=8; v.setFloat64(off,y,true); off+=8; });
+  return new Uint8Array(b);
+}
+function pointContent(x,y){
+  const b=new ArrayBuffer(20),v=new DataView(b);
+  v.setInt32(0,1,true);v.setFloat64(4,x,true);v.setFloat64(12,y,true);
+  return new Uint8Array(b);
+}
+function dbfBuild(rows,fields){
+  const encGBK=enc;
+  const normF=fields.map(f=>Array.isArray(f)?{name:f[0],type:f[1],len:f[2],dec:f[3]||0}:f);
+  const recLen=1+normF.reduce((s,f)=>s+f.len,0);
+  const hdrLen=32+32*normF.length+1;
+  const out=[];
+  const h=new Uint8Array(hdrLen),v=new DataView(h.buffer);
+  const now=new Date(); h[0]=3;h[1]=now.getFullYear()-1900;h[2]=now.getMonth()+1;h[3]=now.getDate();
+  v.setUint32(4,rows.length,true);v.setUint16(8,hdrLen,true);v.setUint16(10,recLen,true);
+  normF.forEach((f,i)=>{
+    const o=32+i*32, nm=encGBK.encode(f.name.slice(0,10).toUpperCase());
+    h.set(nm,o); h[o+11]=f.type==='N'?'N':'C'; h[o+16]=f.len; h[o+17]=f.dec||0;
+  });
+  h[hdrLen-1]=0x0D; out.push(h);
+  rows.forEach(r=>{
+    const rec=new Uint8Array(recLen); rec[0]=0x20; let p=1;
+    normF.forEach(f=>{
+      let s=r[f.name]==null?'':String(r[f.name]);
+      if(f.type==='N'){ s=Number.isFinite(+s)?(+s).toFixed(f.dec||0):''; s=s.padStart(f.len,' ').slice(-f.len); }
+      else s=truncateUtf8(s.replace(/[\r\n]+/g,' '),f.len);
+      const bb=encGBK.encode(s); rec.set(bb.slice(0,f.len),p); p+=f.len;
+    });
+    out.push(rec);
+  });
+  out.push(new Uint8Array([0x1A]));
+  return concatBytes(out);
+}
+function shpBundle(name,shapeType,records,fields,rows){
+  const allPts=[];
+  records.forEach(r=>{ (r.rings?r.rings.flat():[r.point]).forEach(p=>allPts.push(p)); });
+  const xs=allPts.map(p=>p[0]),ys=allPts.map(p=>p[1]);
+  const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  const hdr=shpHeader(shapeType,records.length,box);
+  let shpLen=hdr.length, shxLen=100+8*records.length;
+  const shxBuf=new ArrayBuffer(shxLen), shxBytes=new Uint8Array(shxBuf);
+  shxBytes.set(shpHeader(shapeType,records.length,box));
+  const shxView=new DataView(shxBuf);
+  const shpParts=[hdr];
+  records.forEach((r,i)=>{
+    const c=r.rings?polyContent(shapeType,r.rings):pointContent(r.point[0],r.point[1]);
+    const rec=shpRecord(i+1,c);
+    shxView.setInt32(100+i*8,shpLen/2,false); shxView.setInt32(104+i*8,c.byteLength/2,false);
+    shpParts.push(rec); shxLen+=rec.length; shpLen+=rec.length;
+  });
+  // 更新 .shp / .shx 文件长度（16位字）
+  new DataView(hdr.buffer).setInt32(24,shpLen/2,false);
+  shxView.setInt32(24,shxLen/2,false);
+  return [
+    {name:name+'.shp',data:concatBytes(shpParts)},
+    {name:name+'.shx',data:shxBytes},
+    {name:name+'.dbf',data:dbfBuild(rows,fields)},
+    {name:name+'.prj',data:WKT_WGS84},
+    {name:name+'.cpg',data:'UTF-8'}
+  ];
+}
+function exportShapefile(){
+  const F=buildFeatures(state.agg,state.geom,state.settings), {conv}=geoConverter();
+  const files=[];
+  // 1. 楔形面
+  const wFields=[['SECTOR','N',3,0],['DIR_LBL','C',4,0],['AZ_CTR','N',7,1],['AZ_FROM','N',7,1],['AZ_TO','N',7,1],
+    ['SPD_CLS','N',2,0],['SPD_RNG','C',16,0],['FREQ_PCT','N',9,3],['SECT_PCT','N',9,3],['COUNT','N',12,2],['COLOR','C',9,0],['SOURCE','C',120,0],['PERIOD','C',60,0]];
+  const wRecs=F.wedges.map(f=>{
+    const ring=orientRing(f.geometry.coordinates[0],false); // Shapefile 外环顺时针
+    return {rings:[ring]};
+  });
+  const wRows=F.wedges.map(f=>({SECTOR:f.properties.sector,DIR_LBL:f.properties.dir_label,AZ_CTR:f.properties.az_center,
+    AZ_FROM:f.properties.az_from,AZ_TO:f.properties.az_to,SPD_CLS:f.properties.speed_class,SPD_RNG:f.properties.speed_range,
+    FREQ_PCT:f.properties.freq_pct,SECT_PCT:f.properties.sector_pct,COUNT:f.properties.count,COLOR:f.properties.color,
+    SOURCE:f.properties.source,PERIOD:f.properties.period}));
+  files.push(...shpBundle('wind_rose_wedges',5,wRecs,wFields,wRows));
+  // 2. 网格/方位轴/指北针刻度与外环（折线）
+  const lF=[['FEATURE','C',18,0],['LABEL','C',8,0],['AZ','N',7,1],['RING_PCT','N',8,2],['SOURCE','C',120,0]];
+  const lRecs=[],lRows=[],nRecs=[],nRows=[];
+  F.lines.forEach(f=>{
+    if(f.geometry.type==='LineString'){
+      lRecs.push({rings:[f.geometry.coordinates]});
+      lRows.push({FEATURE:f.properties.feature,LABEL:f.properties.dir_label||'',AZ:f.properties.az!=null?f.properties.az:'',
+        RING_PCT:f.properties.ring_pct!=null?f.properties.ring_pct:'',SOURCE:f.properties.source});
+    }else{
+      // 指北针北尖为面要素，单独放入 Polygon 图层
+      nRecs.push({rings:[orientRing(f.geometry.coordinates[0],false)]});
+      nRows.push({FEATURE:f.properties.feature,LABEL:'N',AZ:0,SOURCE:f.properties.source});
+    }
+  });
+  files.push(...shpBundle('wind_rose_axes',3,lRecs,lF,lRows));
+  const nF=[['FEATURE','C',18,0],['LABEL','C',8,0],['AZ','N',7,1],['SOURCE','C',120,0]];
+  files.push(...shpBundle('wind_rose_north',5,nRecs,nF,nRows));
+  // 3. 站点中心点
+  const pF=[['NAME','C',40,0],['LON','N',12,6],['LAT','N',12,6],['CALM_PCT','N',8,2],['MEAN_SPD','N',8,2],['MAIN_DIR','C',4,0],['PERIOD','C',60,0]];
+  const p=F.point;
+  files.push(...shpBundle('wind_rose_center',1,[{point:p.geometry.coordinates}],pF,[{
+    NAME:p.properties.station||'Wind Rose Center',LON:p.properties.center_lon,LAT:p.properties.center_lat,
+    CALM_PCT:p.properties.calm_pct,MEAN_SPD:p.properties.mean_speed_ms,MAIN_DIR:p.properties.prevailing_dir,PERIOD:p.properties.period
+  }]));
+  // 4. GeoJSON + 说明
+  const fc={type:'FeatureCollection',crs:{type:'name',properties:{name:'urn:ogc:def:crs:OGC:1.3:CRS84'}},
+    features:[...F.wedges,...F.lines,p]};
+  files.push({name:'wind_rose.geojson',data:JSON.stringify(fc,null,2)});
+  files.push({name:'README.txt',data:[
+    '风玫瑰指北针 Shapefile 导出包 (UTF-8, EPSG:4326 WGS84)',
+    '====================================================',
+    '数据来源: '+(state.sourceInfo?state.sourceInfo.label:''),
+    '时间范围: '+(state.sourceInfo?state.sourceInfo.period:''),
+    '字段定义: '+(state.sourceInfo?state.sourceInfo.fields:''),
+    '方位约定: 风向为来向，0°=正北(+Y/纬度增加方向)，90°=正东(+X/经度增加方向)，顺时针增加。',
+    '几何一致性: 所有图层与 PNG/SVG/DXF 由同一几何模型生成；指北针指向 +Y，与 N 方位一致。',
+    '图层说明: wind_rose_wedges=风速分级风频面；wind_rose_axes=频率环/方位轴/指北针刻度与外环；wind_rose_north=指北针北尖面；wind_rose_center=锚点。',
+    '符号比例: 半径 '+(Number($('gisRadius').value)||1000)+' 米（制图符号缩放，非实测风场范围）。',
+    '编码: .cpg = UTF-8；若旧版 ArcMap 中文乱码，可将 .cpg 改为 GBK 或用 ArcGIS Pro 加载。',
+    '导入方式: ArcGIS Pro「添加数据」可直接选择本 ZIP 或解压后的 .shp；ArcMap 请解压后添加 .shp。'
+  ].join('\r\n')});
+  download(makeZip(files),safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'_ArcGIS_Shapefile.zip');
+  toast('Shapefile ZIP 已导出（4 个图层 + GeoJSON + 说明）');
+}
+
+/* ============================================================
+   9. 在线定位与 ERA5 数据获取
+   ============================================================ */
+function initMap(){
+  try{
+    if(window.__tmapFailed||!window.TMap) throw new Error('sdk');
+    const center=new TMap.LatLng(22.2739,113.5728); // 珠海市（GCJ-02，对应 WGS84 22.2769,113.5678）
+    state.map=new TMap.Map('map',{zoom:6,center});
+    state.marker=new TMap.MultiMarker({map:state.map,
+      styles:{pt:new TMap.MarkerStyle({width:22,height:30,anchor:{x:11,y:30},
+        src:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="30"><path d="M11 1C5 1 1 5 1 11c0 7 10 18 10 18s10-11 10-18C21 5 17 1 11 1z" fill="#1f6fb2" stroke="#fff" stroke-width="1.5"/><circle cx="11" cy="11" r="3.5" fill="#fff"/></svg>')})},
+      geometries:[]});
+  }catch(e){
+    $('map').style.display='none'; $('mapFallback').style.display='flex';
+  }
+}
+function moveMarker(gcjLat,gcjLon){
+  if(state.marker){
+    try{ state.marker.setGeometries([{id:'station',styleId:'pt',position:new TMap.LatLng(gcjLat,gcjLon)}]); state.map.setCenter(new TMap.LatLng(gcjLat,gcjLon)); state.map.setZoom(8); }catch(e){}
+  }
+}
+async function searchPlace(q){
+  q=(q||'').trim(); if(!q) return;
+  $('suggBox').style.display='none';
+  const box=$('suggBox'); box.innerHTML='<div>正在查询「'+esc(q)+'」…</div>'; box.style.display='block';
+  let results=[];
+  // 优先合规腾讯地图建议服务（SDK 内部走代理）
+  try{
+    if(window.TMap&&TMap.service&&TMap.service.Suggestion&&!window.__tmapFailed){
+      const svc=new TMap.service.Suggestion({pageSize:6});
+      const res=await svc.getSuggestions({keyword:q});
+      const data=(res&&res.data)||[];
+      results=data.filter(d=>d&&d.location).map(d=>({
+        name:d.title||q, address:d.address||'', lat:d.location.lat, lon:d.location.lng, gcj:true
+      }));
+    }
+  }catch(e){}
+  // 坐标查询兜底（仅用于 ERA5 气象格点定位，不渲染任何非合规底图）
+  if(!results.length){
+    try{
+      const u='https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=6&language=zh&format=json';
+      const r=await fetch(u); if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      results=(j.results||[]).map(d=>({name:d.name,address:[d.admin1,d.admin2,d.country].filter(Boolean).join(' · '),
+        lat:d.latitude,lon:d.longitude,elevation:d.elevation,gcj:false}));
+    }catch(e){}
+  }
+  if(!results.length){ box.innerHTML='<div>未找到匹配地点，请尝试更完整的地名或直接输入经纬度。</div>'; return; }
+  box.innerHTML=results.map((d,i)=>'<div data-i="'+i+'"><b>'+esc(d.name)+'</b><small>'+esc(d.address)+' · '+d.lat.toFixed(4)+', '+d.lon.toFixed(4)+'</small></div>').join('');
+  box.style.display='block';
+  box.querySelectorAll('div[data-i]').forEach(el=>el.onclick=()=>{
+    const d=results[+el.dataset.i]; box.style.display='none'; selectPlace(d);
+  });
+}
+function selectPlace(d,silent){
+  let lat=d.lat, lon=d.lon;
+  if(d.gcj){ const w=gcj02ToWgs84(lat,lon); lat=w.lat; lon=w.lon; }
+  const name=d.name, addr=d.address||'';
+  state.place={name,address:addr,lat,lon,gcjLat:d.gcj?d.lat:lat,gcjLon:d.gcj?d.lon:lon};
+  $('latInput').value=lat.toFixed(4); $('lonInput').value=lon.toFixed(4);
+  $('anchorLat').value=lat.toFixed(4); $('anchorLon').value=lon.toFixed(4);
+  $('locInfo').innerHTML='<b>'+esc(name)+'</b>'+(addr?' · '+esc(addr):'')+'<br>WGS84：'+lat.toFixed(4)+'°N, '+lon.toFixed(4)+'°E'+(d.elevation!=null?' · 高程 '+d.elevation+' m':'')+
+    (d.gcj?'<br><span style="color:#7c8ea3">已由 GCJ-02 转换为 WGS84 后用于 ERA5 格点查询</span>':'');
+  moveMarker(state.place.gcjLat,state.place.gcjLon);
+  $('placeInput').value=name;
+  if(!silent) toast('已定位：'+name+'，点击「获取 ERA5 风数据」');
+}
+const DEFAULT_PLACE={name:'珠海市',address:'广东省 · 中国',lat:22.27694,lon:113.56778,gcj:false};
+function presetRange(){
+  const today=new Date(), lag=7; // ERA5 约有 5–7 天延迟
+  const end=new Date(today.getTime()-lag*86400000);
+  const p=$('rangePreset').value;
+  let s,e;
+  if(p==='12m'){ s=new Date(end.getTime()-364*86400000); e=end; }
+  else if(p==='2025'){ s=new Date(2025,0,1); e=new Date(2025,11,31); }
+  else if(p==='2024'){ s=new Date(2024,0,1); e=new Date(2024,11,31); }
+  else if(p==='5y'){ s=new Date(end.getTime()-5*365*86400000); e=end; }
+  else return;
+  $('startDate').value=dateFmt(s); $('endDate').value=dateFmt(e);
+}
+function splitRange(start,end){
+  const a=new Date(start+'T00:00:00Z'), b=new Date(end+'T00:00:00Z');
+  const out=[]; let y=a.getUTCFullYear();
+  while(y<=b.getUTCFullYear()){
+    const cs=new Date(Date.UTC(y,0,1))<a?a:new Date(Date.UTC(y,0,1));
+    const ce=new Date(Date.UTC(y,11,31))>b?b:new Date(Date.UTC(y,11,31));
+    if(ce>=cs) out.push([dateFmtUTC(cs),dateFmtUTC(ce)]);
+    y++;
+  }
+  return out;
+}
+async function fetchERA5(){
+  const lat=Number($('latInput').value), lon=Number($('lonInput').value);
+  const start=$('startDate').value, end=$('endDate').value;
+  if(!Number.isFinite(lat)||lat<-90||lat>90||!Number.isFinite(lon)||lon<-180||lon>180){ setMsg($('dataMsg'),'err','经纬度无效，请检查输入。'); return; }
+  if(!start||!end||start>end){ setMsg($('dataMsg'),'err','请选择有效的起止日期。'); return; }
+  const days=(new Date(end)-new Date(start))/86400000;
+  if(days>3660){ setMsg($('dataMsg'),'err','单次请求最长 10 年，请缩短时间范围。'); return; }
+  const ranges=splitRange(start,end);
+  const btn=$('btnFetch'); btn.disabled=true;
+  setMsg($('dataMsg'),'busy','正在从 Open-Meteo ERA5 归档接口逐段获取逐小时 10 m 风速/风向（共 '+ranges.length+' 段）…');
+  try{
+    const rows=[];
+    for(let i=0;i<ranges.length;i++){
+      const [s,e]=ranges[i];
+      const u='https://archive-api.open-meteo.com/v1/archive?latitude='+lat+'&longitude='+lon+
+        '&start_date='+s+'&end_date='+e+'&hourly=wind_speed_10m,wind_direction_10m'+
+        '&models=era5&wind_speed_unit=ms&timezone=UTC&format=json';
+      setMsg($('dataMsg'),'busy','正在获取 ERA5：'+(i+1)+'/'+ranges.length+'（'+s+' ~ '+e+'）…');
+      const r=await fetch(u);
+      if(!r.ok){ let detail=''; try{detail=(await r.json()).reason;}catch(e){} throw new Error('HTTP '+r.status+(detail?' · '+detail:'')); }
+      const j=await r.json();
+      if(!j.hourly||!j.hourly.time) throw new Error('接口未返回逐小时数据');
+      const ts=j.hourly.time, ws=j.hourly.wind_speed_10m, wd=j.hourly.wind_direction_10m;
+      for(let k=0;k<ts.length;k++){
+        if(ws[k]==null||wd[k]==null) continue;
+        rows.push({t:new Date(ts[k]+'Z'),dir:Number(wd[k]),spd:Number(ws[k]),freq:1});
+      }
+    }
+    if(!rows.length) throw new Error('所选时段无可用 ERA5 数据（ERA5 通常滞后约 5–7 天）');
+    state.rows=rows; state.source='era5';
+    state.sourceInfo={
+      label:'ECMWF ERA5 再分析（经 Open-Meteo Archive API 获取）',
+      url:'https://archive-api.open-meteo.com/v1/archive (models=era5)',
+      model:'ERA5 逐小时单网格点（0.25°×0.25°）',
+      resolution:'水平 0.25° · 时间 1 小时 · 高度 10 m',
+      period:start+' ~ '+end+'（UTC，实际有效样本 '+rows.length+' 条）',
+      fields:'wind_speed_10m（10 m 风速，m/s）；wind_direction_10m（10 m 风向，°，气象来向，0°=北，顺时针）',
+      accessed:new Date().toLocaleString('zh-CN'),
+      coords:'WGS84 '+lat.toFixed(4)+'°N, '+lon.toFixed(4)+'°E'
+    };
+    setMsg($('dataMsg'),'ok','<b>ERA5 获取成功：</b>'+rows.length+' 条逐小时有效记录（'+start+' ~ '+end+'）。');
+    $('srcPill').textContent='ECMWF ERA5'; $('srcPill').className='pill';
+    refresh();
+    toast('ERA5 数据已加载并生成风玫瑰');
+  }catch(e){
+    setMsg($('dataMsg'),'err','<b>获取失败：</b>'+esc(e.message)+'。可检查网络，或导入自定义 CSV/JSON 数据。');
+  }finally{ btn.disabled=false; }
+}
+function loadSample(){
+  // 合成具有明显季节主导风向的观测样本（仅用于演示与离线验证）
+  const dirs=[15,25,30,40,335,350,70,120,180,225,270,300];
+  const weights=[16,14,12,8,9,7,6,5,4,5,7,7];
+  const rows=[];
+  let seed=202512;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<8760;i++){
+    const month=Math.floor(i/(8760/12));
+    const bias=month<4||month>9?345:135;
+    const base=dirs[Math.floor(rnd()*dirs.length)]*0.6+bias*0.4;
+    const dir=(base+(rnd()-0.5)*60+360)%360;
+    const spd=Math.max(0,1.5+rnd()*7.5+(month<4?1.2:0));
+    rows.push({t:new Date(Date.UTC(2025,0,1)+i*3600000),dir,spd:Math.round(spd*10)/10,freq:1});
+  }
+  state.rows=rows; state.source='custom';
+  state.sourceInfo={
+    label:'内置演示样本（合成气象观测，仅供功能演示）',
+    url:'本地生成，不涉及外部接口',model:'合成逐小时序列',resolution:'演示数据',
+    period:'2025-01-01 ~ 2025-12-31（UTC）',
+    fields:'time（ISO8601 时间）；wind_direction（0–360° 来向）；wind_speed（m/s）',
+    accessed:new Date().toLocaleString('zh-CN'),fileName:'内置示例'
+  };
+  $('srcPill').textContent='示例数据'; $('srcPill').className='pill custom';
+  setMsg($('dataMsg'),'ok','<b>已加载示例数据：</b>'+rows.length+' 条逐小时记录。可调整任意制图参数或导入自己的 CSV/JSON。');
+  refresh();
+}
+
+/* ============================================================
+   10. UI 刷新与交互
+   ============================================================ */
+function readSettings(){
+  const bp=$('breaksInput').value.split(/[,，\s]+/).filter(Boolean).map(Number);
+  const breaks=bp.length>=1&&bp.every(Number.isFinite)?bp:[0,2,4,6,8];
+  return {
+    sectors:Number($('sectorCount').value)||16,
+    breaks:breaks.length>1?breaks:[0,2,4,6,8],
+    theme:$('themeSel').value,
+    title:$('titleInput').value.trim(),
+    calm:Math.max(0,Number($('calmInput').value)||0),
+    ringStep:Number($('ringStep').value)||5,
+    timeStart:$('startDate').value||'', timeEnd:$('endDate').value||''
+  };
+}
+function refresh(){
+  const cfg=readSettings(); state.settings=cfg;
+  if(!state.rows.length){
+    $('chartHost').innerHTML=renderSvg(emptyAgg(cfg),buildGeometry(emptyAgg(cfg),cfg),cfg,{});
+    $('statsRow').innerHTML=''; $('dirTable').innerHTML=''; $('metaBox').innerHTML='<dt>状态</dt><dd>尚未加载数据</dd>';
+    bindTooltip(); renderCorner(); return;
+  }
+  const agg=aggregate(state.rows,cfg);
+  const geom=buildGeometry(agg,cfg);
+  state.agg=agg; state.geom=geom;
+  $('chartHost').innerHTML=renderSvg(agg,geom,cfg,{});
+  bindTooltip();
+  renderStats(agg,cfg); renderTable(agg); renderMeta(agg,cfg);
+  renderCorner();
+}
+function emptyAgg(cfg){
+  const C=cfg.breaks.length,N=cfg.sectors;
+  return {N,C,maxRing:20,total:0,calm:0,calmPct:0,meanSpd:0,maxSpd:0,
+    width:360/N,grid:Array.from({length:N},()=>Array.from({length:C},()=>({w:0}))),
+    classes:Array.from({length:C},(_,c)=>({idx:c,label:speedLabel(cfg.breaks[c],cfg.breaks[c+1],c===C-1),pct:0,count:0})),
+    sectors:Array.from({length:N},(_,s)=>({idx:s,az:s*360/N,label:compassLabel(s*360/N,N),count:0,pct:0,meanSpd:0,classes:Array.from({length:C},()=>({pct:0,count:0}))})),
+    prevailing:{label:'—',pct:0},dominantClass:0,usedRows:0};
+}
+function renderStats(a,cfg){
+  const items=[
+    ['有效样本',a.total.toLocaleString('zh-CN'),'参与统计的权重/记录总数'],
+    ['静风率',a.calmPct.toFixed(1)+'%','风速 < '+cfg.calm+' m/s'],
+    ['平均风速',a.meanSpd.toFixed(2)+' m/s','非静风样本加权平均'],
+    ['最大风速',a.maxSpd.toFixed(1)+' m/s','样本极大值'],
+    ['主导风向',a.prevailing.label,(a.prevailing.pct).toFixed(1)+'% 频率 · '+a.prevailing.az+'°'],
+    ['最多风速级',a.classes[a.dominantClass]?a.classes[a.dominantClass].label:'—','占比 '+(a.classes[a.dominantClass]?a.classes[a.dominantClass].pct.toFixed(1):'0')+'%']
+  ];
+  $('statsRow').innerHTML=items.map(([k,v,s])=>'<div class="stat"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div><div class="s">'+esc(s)+'</div></div>').join('');
+}
+function renderTable(a){
+  const max=Math.max(...a.sectors.map(s=>s.pct),1);
+  const list=a.sectors.slice().sort((x,y)=>y.pct-x.pct);
+  const col=colorForClass(a.dominantClass,a.C,state.settings.theme);
+  $('dirTable').innerHTML='<thead><tr><th>方位</th><th class="num">中心角</th><th class="num">频率</th><th style="width:30%">分布</th><th class="num">平均风速</th></tr></thead><tbody>'+
+    list.map(s=>'<tr><td><b>'+esc(s.label)+'</b></td><td class="num">'+s.az+'°</td><td class="num">'+s.pct.toFixed(2)+'%</td>'+
+      '<td><div class="bar"><i style="width:'+(s.pct/max*100).toFixed(1)+'%;background:'+col+'"></i></div></td>'+
+      '<td class="num">'+(s.meanSpd? s.meanSpd.toFixed(2)+' m/s':'—')+'</td></tr>').join('')+'</tbody>';
+}
+function renderMeta(a,cfg){
+  const si=state.sourceInfo;
+  const rows=si?[
+    ['数据来源',esc(si.label)],
+    ['接口/文件',esc(si.url)],
+    ['时间范围',esc(si.period)],
+    ['空间位置',esc(si.coords||('锚点 WGS84 '+($('anchorLat').value)+'°N, '+$('anchorLon').value+'°E'))],
+    ['模式/分辨率',esc(si.model)+'；'+esc(si.resolution)],
+    ['字段说明',esc(si.fields)],
+    ['获取时间',esc(si.accessed)]
+  ]:[['状态','尚未加载数据']];
+  $('metaBox').innerHTML=rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('');
+  $('dictBox').innerHTML=
+    '<b>核心约定</b><br>1. 风向采用气象学<b>来向</b>定义：0°/N 表示风从正北吹来，90°/E 表示风从正东吹来，顺时针递增。风玫瑰扇区以各方位角为中心（例如 16 方位 N 覆盖 348.75°–11.25°）。<br>'+
+    '2. 楔形径向由内向外按风速等级从低到高堆叠；环刻度表示<b>该扇区该风速级样本数 / 全部有效样本数</b>，故所有楔形频率之和 = 100% − 静风率。<br>'+
+    '3. 静风阈值为 '+cfg.calm+' m/s；静风不计入方位楔形，单独在统计摘要与图例中列出。<br>'+
+    '<b>导出一致性</b><br>PNG / SVG、DXF、GeoJSON 与 Shapefile 均由同一几何模型 <code>buildGeometry()</code> 生成：正北统一为 +Y（纬度增加方向），正东为 +X（经度增加方向），指北针恒指向 +Y；GeoJSON 外环遵循 RFC 7946 逆时针，Shapefile 外环遵循 ESRI 顺时针， arcs 与面完全对应。<br>'+
+    '<b>坐标与比例</b><br>GeoJSON / Shapefile 为 EPSG:4326 (WGS84)，以「导出锚点」为中心、按「GIS 符号半径」缩放，属于<b>制图符号</b>，不代表实测风场范围；DXF 采用 AutoCAD 2007 UTF-8 与真彩色 420。';
+}
+function bindTooltip(){
+  const svg=$('windRoseSvg'), tip=$('tooltip'), wrap=$('chartWrap');
+  if(!svg) return;
+  svg.querySelectorAll('.wr-wedge').forEach(el=>{
+    el.addEventListener('mousemove',e=>{
+      const r=wrap.getBoundingClientRect();
+      tip.innerHTML='<b>'+esc(el.dataset.dir)+' ('+el.dataset.freq+'°) · '+esc(el.dataset.speed)+'</b><br>'+
+        '分级频率：<b>'+Number(el.dataset.freq).toFixed(2)+'%</b><br>'+
+        '样本权重：'+Number(el.dataset.count).toFixed(1)+'<br>该级平均风速：'+Number(el.dataset.mean).toFixed(2)+' m/s';
+      tip.style.display='block';
+      let x=e.clientX-r.left+14,y=e.clientY-r.top+12;
+      if(x+240>r.width) x=e.clientX-r.left-240;
+      if(y+110>r.height) y=e.clientY-r.top-110;
+      tip.style.left=Math.max(4,x)+'px'; tip.style.top=Math.max(4,y)+'px';
+    });
+    el.addEventListener('mouseleave',()=>tip.style.display='none');
+  });
+}
+
+/* ============================================================
+   10b. 图面风玫瑰指北针（地图右上角图面元素）
+       完全独立的几何与导出，不改动主图 buildGeometry / renderSvg / buildDXF
+       坐标约定同样为 +Y 正北、+X 正东，透明背景
+   ============================================================ */
+const CORNER = { W:400, H:600, cx:200, cy:340, R:170,
+  crossH:184, crossN:210, crossS:240, nSize:64, nBaseY:76 };
+/* 指北针库专用版：正方形画布，玫瑰中心与图像中心严格重合，便于 ArcMap 指北针符号按中心旋转 */
+const LIB_LAYOUT = { W:600, H:600, cx:300, cy:300, R:146,
+  crossH:158, crossN:180, crossS:206, nSize:55, nBaseY:65 };
+function cornerOptions(){
+  const g=id=>$(id);
+  return {
+    style:g('cornerStyle')?g('cornerStyle').value:'bw',
+    labels:g('cornerLabels')?g('cornerLabels').value:'N',
+    scale:g('cornerScale')?g('cornerScale').value:'max',
+    ppi:PPI_EXPORT,
+    heightMm:Number(g('cornerMm')?g('cornerMm').value:60)||60,
+    cross:g('cornerCross')?g('cornerCross').checked:true,
+    ring:g('cornerRing')?g('cornerRing').checked:false,
+    pct:g('cornerPct')?g('cornerPct').checked:false,
+    theme:state.settings.theme
+  };
+}
+function cornerPalette(opt){
+  const C=Math.max(2,state.settings.breaks.length);
+  if(opt.style==='theme'){
+    return {black:colorForClass(C-1,C,opt.theme),white:colorForClass(0,C,opt.theme),
+      stroke:'#1b3047',cross:'#2c445d',label:'#13253b',solidBlack:true};
+  }
+  if(opt.style==='line') return {black:'none',white:'none',stroke:'#111111',cross:'#111111',label:'#111111',solidBlack:false};
+  // 花瓣白色用 #fefefe，与透明索引纯白 #ffffff 区分，便于旧版 ArcMap 用透明色精确抠背景
+  return {black:'#111111',white:'#fefefe',stroke:'#111111',cross:'#111111',label:'#111111',solidBlack:true};
+}
+function buildCornerGeometry(agg,opt){
+  const U=CORNER.R;
+  const denom=opt.scale==='ring'?(agg.maxRing||1):Math.max(...agg.sectors.map(s=>s.pct),0.0001);
+  const spread=Math.min(agg.width*0.95,22)*Math.PI/180, t=Math.tan(spread);
+  const petals=agg.sectors.map((s,i)=>{
+    const r=clamp(s.pct/denom,0,1)*U, a=s.az*Math.PI/180;
+    const u=[Math.sin(a),Math.cos(a)], cw=[Math.cos(a),-Math.sin(a)]; // CW 垂直向；+Y 北
+    const tip=[r*u[0],r*u[1]], rB=0.50*r, rW=0.78*r;
+    const shB=[rB*u[0]+rB*t*cw[0], rB*u[1]+rB*t*cw[1]]; // 顺时针对称肩（黑半瓣，短）
+    const shW=[rW*u[0]-rW*t*cw[0], rW*u[1]-rW*t*cw[1]]; // 逆时针对称肩（白半瓣，长）
+    return {i,az:s.az,label:s.label,pct:s.pct,r,tip,shB,shW};
+  });
+  return {petals,denom,spreadDeg:spread*180/Math.PI};
+}
+function renderCornerSvg(agg,opt,L){
+  opt=opt||cornerOptions(); L=L||CORNER;
+  const g=buildCornerGeometry(agg,opt), pal=cornerPalette(opt);
+  const map=(x,y)=>[L.cx+x,L.cy-y];
+  const ps=pts=>pts.map(p=>map(p[0],p[1]).map(v=>v.toFixed(2)).join(',')).join(' ');
+  const out=[];
+  out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+L.W+' '+L.H+'" width="'+L.W+'" height="'+L.H+'" id="cornerWindRoseSvg">');
+  out.push('<title>风玫瑰指北针 · 地图右上角图面元素</title>');
+  // 不绘制任何底色矩形，保持真正透明；ArcMap 端使用 8 位索引 PNG（PLTE+tRNS）避免黑底
+  if(opt.ring){
+    out.push('<circle cx="'+L.cx+'" cy="'+L.cy+'" r="'+L.R+'" fill="none" stroke="'+pal.cross+'" stroke-width="1" stroke-dasharray="4 4"/>');
+  }
+  if(opt.cross){
+    out.push('<line x1="'+(L.cx-L.crossH)+'" y1="'+L.cy+'" x2="'+(L.cx+L.crossH)+'" y2="'+L.cy+'" stroke="'+pal.cross+'" stroke-width="1.3"/>');
+    out.push('<line x1="'+L.cx+'" y1="'+(L.cy-L.crossN)+'" x2="'+L.cx+'" y2="'+(L.cy+L.crossS)+'" stroke="'+pal.cross+'" stroke-width="1.3"/>');
+  }
+  // 各花瓣半径按 CORNER.R 归一；指北针库版整体缩放至 L.R
+  const sc=L.R/CORNER.R;
+  const sm=pts=>ps(pts.map(q=>[q[0]*sc,q[1]*sc]));
+  out.push('<g id="cornerPetals">');
+  g.petals.forEach(p=>{
+    if(p.r<0.5) return;
+    out.push('<polygon points="'+sm([[0,0],p.shW,p.tip])+'" fill="'+pal.white+'" stroke="'+pal.stroke+'" stroke-width="1.1" stroke-linejoin="round"/>');
+    out.push('<polygon points="'+sm([[0,0],p.tip,p.shB])+'" fill="'+pal.black+'" stroke="'+pal.stroke+'" stroke-width="1.1" stroke-linejoin="round"/>');
+  });
+  out.push('</g>');
+  out.push('<circle cx="'+L.cx+'" cy="'+L.cy+'" r="2.3" fill="'+pal.stroke+'"/>');
+  if(opt.pct){
+    for(let k=1;k<=4;k++){
+      const r=k/4*L.R, [x,y]=map(r*Math.sin(6*Math.PI/180),r*Math.cos(6*Math.PI/180));
+      out.push('<circle cx="'+L.cx+'" cy="'+L.cy+'" r="'+r.toFixed(2)+'" fill="none" stroke="'+pal.cross+'" stroke-width="0.7" stroke-dasharray="3 4"/>');
+      out.push('<text x="'+(x+4).toFixed(1)+'" y="'+(y-3).toFixed(1)+'" font-size="9" fill="'+pal.label+'" stroke="#fefefe" stroke-width="2.5" paint-order="stroke">'+(k/4*g.denom).toFixed(1)+'%</text>');
+    }
+  }
+  out.push('<text x="'+L.cx+'" y="'+L.nBaseY+'" text-anchor="middle" font-family="Arial Black,Helvetica Neue,Microsoft YaHei,sans-serif" font-size="'+L.nSize+'" font-weight="900" fill="'+pal.label+'">N</text>');
+  if(opt.labels==='NESW'){
+    out.push('<text x="'+(L.cx+L.crossH-6)+'" y="'+(L.cy-9)+'" text-anchor="end" font-size="19" font-weight="700" fill="'+pal.label+'">E</text>');
+    out.push('<text x="'+(L.cx-L.crossH+6)+'" y="'+(L.cy-9)+'" text-anchor="start" font-size="19" font-weight="700" fill="'+pal.label+'">W</text>');
+    out.push('<text x="'+(L.cx+9)+'" y="'+(L.cy+L.crossS-6)+'" text-anchor="start" font-size="19" font-weight="700" fill="'+pal.label+'">S</text>');
+  }
+  out.push('</svg>');
+  return out.join('\n');
+}
+function buildCornerDXF(agg,opt){
+  opt=opt||cornerOptions();
+  const g=buildCornerGeometry(agg,opt), pal=cornerPalette(opt);
+  const S=(opt.heightMm||60)/CORNER.H; // 毫米，中心 (0,0)，+Y 正北
+  const p=(x,y)=>[x*S,y*S];
+  const D=createDxfBuilder('mm');
+  D.addLayer('0','#ffffff');
+  D.addLayer('WRN_OUTLINE','#111111'); D.addLayer('WRN_BLACK','#111111');
+  D.addLayer('WRN_AXIS','#111111'); D.addLayer('WRN_LABEL','#111111'); D.addLayer('WRN_REF','#666666');
+  D.start();
+  if(opt.ring||opt.pct) D.circle(0,0,CORNER.R*S,'WRN_REF','#666666');
+  if(opt.cross){
+    D.line(p(-CORNER.crossH,0),p(CORNER.crossH,0),'WRN_AXIS','#111111');
+    D.line(p(0,-CORNER.crossS),p(0,CORNER.crossN),'WRN_AXIS','#111111');
+  }
+  g.petals.forEach(pt=>{
+    if(pt.r<0.5) return;
+    D.poly([[0,0],pt.shW,pt.tip,pt.shB].map(q=>p(q[0],q[1])),'WRN_OUTLINE','#111111',true);
+    D.line(p(0,0),p(pt.tip[0],pt.tip[1]),'WRN_OUTLINE','#111111');
+    if(pal.solidBlack){
+      const c=pal.black==='#111111'?'#000000':pal.black;
+      D.solid(p(0,0),p(pt.tip[0],pt.tip[1]),p(pt.shB[0],pt.shB[1]),p(pt.shB[0],pt.shB[1]),'WRN_BLACK',c);
+    }
+  });
+  if(opt.pct){
+    for(let k=1;k<4;k++) D.circle(0,0,k/4*CORNER.R*S,'WRN_REF','#666666');
+  }
+  D.circle(0,0,2.3*S,'WRN_OUTLINE','#111111');
+  const hN=CORNER.nSize*S, yN=(CORNER.cy-CORNER.nBaseY)*S;
+  D.text('N',-0.35*hN,yN,hN,'WRN_LABEL','#111111');
+  if(opt.labels==='NESW'){
+    const hE=19*S;
+    D.text('E',(CORNER.crossH-24)*S,-8*S,hE,'WRN_LABEL','#111111');
+    D.text('W',(-CORNER.crossH+4)*S,-8*S,hE,'WRN_LABEL','#111111');
+    D.text('S',9*S,(-CORNER.crossS+4)*S,hE,'WRN_LABEL','#111111');
+  }
+  return D.end();
+}
+function cornerBaseName(){
+  return safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'_图面指北针';
+}
+function exportCornerSvg(){
+  const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+  download(new Blob([renderCornerSvg(agg,opt)],{type:'image/svg+xml;charset=utf-8'}),cornerBaseName()+'.svg');
+  toast('图面风玫瑰指北针 SVG 已导出（透明背景）');
+}
+/* 通用 SVG -> 8 位索引透明 PNG（300 ppi，ArcMap 兼容） */
+function svgToArcMapPng(svg,pxW,pxH,cb){
+  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+  const img=new Image();
+  img.onload=()=>{
+    const cv=document.createElement('canvas'); cv.width=pxW; cv.height=pxH;
+    const ctx=cv.getContext('2d',{alpha:true}); ctx.clearRect(0,0,pxW,pxH);
+    ctx.drawImage(img,0,0,pxW,pxH); URL.revokeObjectURL(url);
+    pngFromImageData(ctx.getImageData(0,0,pxW,pxH),PPI_EXPORT).then(cb).catch(()=>{
+      cv.toBlob(b=>pngWithDpi(b,PPI_EXPORT).then(cb),'image/png');
+    });
+  };
+  img.onerror=()=>{ URL.revokeObjectURL(url); toast('PNG 渲染失败，可先导出 SVG'); };
+  img.src=url;
+}
+function exportCornerPng(){
+  const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+  // 固定 300 ppi：印刷尺寸 100×150 mm，等比缩放（viewBox 400×600 = 2:3），布局不变
+  const pxW=Math.round(100/25.4*PPI_EXPORT), pxH=Math.round(150/25.4*PPI_EXPORT);
+  svgToArcMapPng(renderCornerSvg(agg,opt),pxW,pxH,out=>{
+    download(out,cornerBaseName()+'.png');
+    toast('透明 PNG 已导出（300 ppi · '+pxW+'×'+pxH+' · 8 位索引透明，兼容 ArcMap）');
+  });
+}
+/* ArcMap 指北针库专用：正方形、玫瑰中心=图像中心、300 ppi 索引透明 PNG */
+function exportNorthArrowLibPng(){
+  const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+  const pxW=Math.round(50.8/25.4*PPI_EXPORT), pxH=pxW; // 600×600 px @300ppi
+  svgToArcMapPng(renderCornerSvg(agg,opt,LIB_LAYOUT),pxW,pxH,out=>{
+    download(out,cornerBaseName()+'_指北针库_方形居中.png');
+    toast('指北针库 PNG 已导出（600×600 · 300 ppi · 方形居中透明）');
+  });
+}
+function exportNorthArrowLibSvg(){
+  const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+  download(new Blob([renderCornerSvg(agg,opt,LIB_LAYOUT)],{type:'image/svg+xml;charset=utf-8'}),cornerBaseName()+'_指北针库_方形居中.svg');
+  toast('指北针库 SVG 已导出（方形居中）');
+}
+function exportCornerDxf(){
+  const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+  download(new Blob([buildCornerDXF(agg,opt)],{type:'application/dxf;charset=utf-8'}),cornerBaseName()+'.dxf');
+  toast('图面风玫瑰指北针 DXF 已导出（毫米，+Y 正北）');
+}
+function renderCorner(){
+  try{
+    if(!$('cornerHost')) return;
+    const agg=state.agg||emptyAgg(readSettings()), opt=cornerOptions();
+    $('cornerHost').innerHTML=renderCornerSvg(agg,opt);
+    const maxPct=Math.max(...agg.sectors.map(s=>s.pct),0);
+    $('cornerCaption').innerHTML='主导风向 <b>'+esc(agg.prevailing.label)+'</b>（'+agg.prevailing.pct.toFixed(1)+'%） · '+
+      (opt.scale==='ring'?'花瓣按最大频率环 '+agg.maxRing+'% 归一':'最长花瓣按 '+maxPct.toFixed(1)+'% 归一')+
+      ' · 透明背景 · 棋盘格表示无底色';
+  }catch(e){ /* 独立模块异常不影响主图流程 */ }
+}
+
+/* ============================================================
+   11. 模板与事件绑定
+   ============================================================ */
+function downloadTpl(name,text,type){
+  download(new Blob(['\uFEFF'+text],{type:type||'text/csv;charset=utf-8'}),name);
+}
+function initUI(){
+  $('themeSel').innerHTML=Object.entries(THEMES).map(([k,v])=>'<option value="'+k+'"'+(k==='meteo'?' selected':'')+'>'+v.name+'</option>').join('');
+  $('cityChips').innerHTML=CITY_CHIPS.map(c=>'<button class="chip" data-c="'+c+'">'+c+'</button>').join('');
+  $('cityChips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>searchPlace(b.dataset.c));
+  presetRange();
+  initMap();
+  // 搜索
+  $('btnSearch').onclick=()=>searchPlace($('placeInput').value);
+  $('placeInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace(e.target.value);});
+  $('placeInput').addEventListener('input',()=>{ if($('placeInput').value.trim().length>=2) searchPlace($('placeInput').value); else $('suggBox').style.display='none'; });
+  // 时间预设
+  $('rangePreset').onchange=()=>{ if($('rangePreset').value!=='custom') presetRange(); refresh(); };
+  $('startDate').onchange=$('endDate').onchange=()=>{ $('rangePreset').value='custom'; refresh(); };
+  // 参数联动
+  ['sectorCount','themeSel','calmInput','ringStep','titleInput'].forEach(id=>$(id).addEventListener('input',refresh));
+  $('themeSel').onchange=refresh;
+  $('binPreset').onchange=()=>{
+    const v=$('binPreset').value;
+    if(v==='3') $('breaksInput').value='0,3,6';
+    if(v==='5') $('breaksInput').value='0,2,4,6,8';
+    if(v==='6') $('breaksInput').value='0,2,4,6,8,12';
+    if(v==='8') $('breaksInput').value='0,0.3,1.6,3.4,5.5,8,10.8,13.9';
+    refresh();
+  };
+  $('breaksInput').addEventListener('input',()=>{ $('binPreset').value='custom'; refresh(); });
+  $('btnFetch').onclick=fetchERA5;
+  $('btnSample').onclick=loadSample;
+  // 坐标手动变化时更新锚点
+  ['latInput','lonInput'].forEach(id=>$(id).addEventListener('change',()=>{
+    $('anchorLat').value=$('latInput').value; $('anchorLon').value=$('lonInput').value;
+  }));
+  // 导入
+  $('btnPick').onclick=()=>$('fileInput').click();
+  $('fileInput').onchange=e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value='';};
+  const dz=$('dropZone');
+  ['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over');}));
+  ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over');}));
+  dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)readFile(f);});
+  $('btnPasteToggle').onclick=()=>{const b=$('pasteBox');b.style.display=b.style.display==='none'?'block':'none';};
+  $('btnParsePaste').onclick=()=>{
+    const t=$('pasteText').value.trim(); if(!t){toast('请先粘贴 CSV 或 JSON 内容');return;}
+    loadCustomData(t,/^\s*[\[{]/.test(t)?'json':'csv',{mode:$('dataMode').value,unit:$('speedUnit').value});
+  };
+  $('btnLoadTplData').onclick=()=>{$('pasteText').value=TPL_CSV_REC;};
+  $('btnApplyMap').onclick=()=>{
+    if(!state._lastText){toast('请先载入文件');return;}
+    loadCustomData(state._lastText,state._lastFmt,{mode:$('dataMode').value,unit:$('speedUnit').value,
+      mapping:{dir:$('mapDir').value,spd:$('mapSpd').value,time:$('mapTime').value,freq:$('mapFreq').value}});
+  };
+  $('dataMode').onchange=$('speedUnit').onchange=()=>{
+    if(state._lastText) loadCustomData(state._lastText,state._lastFmt,{mode:$('dataMode').value,unit:$('speedUnit').value});
+  };
+  $('tplCsvRec').onclick=()=>downloadTpl('windrose_template_records.csv',TPL_CSV_REC);
+  $('tplCsvFreq').onclick=()=>downloadTpl('windrose_template_frequency.csv',TPL_CSV_FREQ);
+  $('tplJson').onclick=()=>downloadTpl('windrose_template.json',TPL_JSON,'application/json;charset=utf-8');
+  // 导出
+  $('btnExportPng').onclick=exportPNG;
+  $('btnExportSvg').onclick=exportSVG;
+  $('btnExportDxf').onclick=()=>{ if(!state.agg)return; download(new Blob([buildDXF(state.agg,state.geom,state.settings,{title:$('expTitle').checked,legend:$('expLegend').checked,north:$('expNorth').checked})],{type:'application/dxf;charset=utf-8'}),safeName(state.settings.title||(state.place&&state.place.name)||'风玫瑰')+'.dxf'); toast('DXF 已导出（UTF-8，+Y 正北）'); };
+  $('btnExportGeo').onclick=exportGeoJSON;
+  $('btnExportShp').onclick=exportShapefile;
+  // 图面风玫瑰指北针（独立模块，仅新增绑定，不改动上述导出）
+  ['cornerStyle','cornerLabels','cornerScale','cornerMm','cornerCross','cornerRing','cornerPct'].forEach(id=>{
+    const el=$(id); if(el) el.addEventListener('change',renderCorner);
+  });
+  ['btnCornerPng','btnCornerPng2'].forEach(id=>$(id).onclick=exportCornerPng);
+  ['btnNorthLibPng','btnNorthLibPng2'].forEach(id=>$(id).onclick=exportNorthArrowLibPng);
+  ['btnCornerSvg','btnCornerSvg2'].forEach(id=>$(id).onclick=exportCornerSvg);
+  ['btnCornerDxf','btnCornerDxf2'].forEach(id=>$(id).onclick=exportCornerDxf);
+  // 默认定位：珠海市（不触发网络请求）
+  selectPlace(DEFAULT_PLACE,true);
+  // 初始渲染
+  refresh();
+}
+function readFile(f){
+  const fmt=/\.json$/i.test(f.name)?'json':'csv';
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const text=String(rd.result||''); state._lastText=text; state._lastFmt=fmt;
+    loadCustomData(text,fmt,{mode:$('dataMode').value,unit:$('speedUnit').value,fileName:f.name});
+  };
+  rd.readAsText(f,'utf-8');
+}
+const TPL_CSV_REC='time,wind_direction,wind_speed\n2025-01-01T00:00,315,4.2\n2025-01-01T01:00,330,5.1\n2025-01-01T02:00,340,3.8\n2025-01-01T03:00,355,2.4\n2025-01-01T04:00,15,6.3\n2025-01-01T05:00,45,7.0\n2025-01-01T06:00,120,2.9\n2025-01-01T07:00,225,4.5\n2025-01-01T08:00,270,3.1\n2025-01-01T09:00,300,5.6';
+const TPL_CSV_FREQ='direction,speed_class,frequency\nN,0-2,8.5\nN,2-4,6.2\nN,4-6,3.1\nNE,0-2,5.4\nNE,2-4,4.8\nE,0-2,3.2\nE,2-4,2.1\nS,2-4,4.0\nS,4-6,3.6\nSW,0-2,6.7\nSW,2-4,5.3\nW,0-2,4.9\nW,2-4,3.7\nNW,0-2,7.1\nNW,2-4,6.4\nNW,≥8,2.2';
+const TPL_JSON=JSON.stringify([
+  {time:'2025-01-01T00:00',wind_direction:315,wind_speed:4.2},
+  {time:'2025-01-01T01:00',wind_direction:330,wind_speed:5.1},
+  {time:'2025-01-01T02:00',wind_direction:340,wind_speed:3.8},
+  {time:'2025-01-01T03:00',wind_direction:15,wind_speed:6.3},
+  {time:'2025-01-01T04:00',wind_direction:225,wind_speed:4.5}
+],null,2);
+
+initUI();
+/* 暴露给离线自检脚本（不影响页面运行） */
+window.__WR_TEST__={aggregate,buildGeometry,renderSvg,buildDXF,buildFeatures,geoConverter,makeZip,loadCustomData,exportShapefile,state,CHART,shpHeader,polyContent,dbfBuild,CORNER,LIB_LAYOUT,buildCornerGeometry,renderCornerSvg,buildCornerDXF,cornerOptions,pngWithDpi,pngFromImageData,svgToArcMapPng,whitenTransparentPixels,PPI_EXPORT,DEFAULT_PLACE};
+})();
+</script>
+</body>
+</html>
