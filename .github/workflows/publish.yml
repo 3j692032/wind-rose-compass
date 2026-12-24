@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: publish-pages
+  group: publish-pages-v2
   cancel-in-progress: false
 
 jobs:
@@ -23,9 +23,9 @@ jobs:
 
       - name: Fetch tool HTML and user manual (SHA-256 verified)
         env:
-          HTML_URL: https://paste.c-net.org/SpoiledJohnny
+          HTML_URL: https://api.pastes.dev/piUj12u99k
           HTML_SHA: 5d6c246cd7ded8dc0ccaed1d2abdcf4f45eb34ce891435b94ed31ccaa6a850a9
-          PDF_URL: https://paste.c-net.org/CarriersSignora
+          PDF_URL: https://api.pastes.dev/Ib7ofHkdIA
           PDF_SHA: 89af06ab2f8c9e91cd71a1cd23f96ef49e324ca9b4b716e1c627bffb192e309a
         run: |
           set -euo pipefail
@@ -33,14 +33,14 @@ jobs:
           if [ -f index.html ] && echo "$HTML_SHA  index.html" | sha256sum -c - >/dev/null 2>&1; then
             echo "index.html already present and verified"
           else
-            curl -fsSL --retry 5 --retry-delay 4 "$HTML_URL" -o index.html.tmp
+            curl -fsSL --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 3 "$HTML_URL" -o index.html.tmp
             echo "$HTML_SHA  index.html.tmp" | sha256sum -c -
             mv index.html.tmp index.html
           fi
           if [ -f docs/user-manual.pdf ] && echo "$PDF_SHA  docs/user-manual.pdf" | sha256sum -c - >/dev/null 2>&1; then
             echo "manual PDF already present and verified"
           else
-            curl -fsSL --retry 5 --retry-delay 4 "$PDF_URL" -o docs/user-manual.pdf.tmp
+            curl -fsSL --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 3 "$PDF_URL" -o docs/user-manual.pdf.tmp
             echo "$PDF_SHA  docs/user-manual.pdf.tmp" | sha256sum -c -
             mv docs/user-manual.pdf.tmp docs/user-manual.pdf
           fi
